@@ -77,3 +77,7 @@ crashlytics-build.properties
 # Claude Code local config/session artifacts
 .claude/
 build_webgl.log
+
+# Local session notes (never pushed)
+INIT.md
+INIT_HISTORY.md

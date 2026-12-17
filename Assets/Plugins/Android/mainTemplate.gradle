@@ -15,7 +15,8 @@
             url "https://unity3ddist.jfrog.io/artifactory/unity-mediation-mvn-prod-local/" // Assets/Editor/MediationAdapterDependencies.xml:6
         }
         mavenLocal()
-        jcenter()
+        // jcenter() removed 2026-12-16: Gradle 9 (Unity 6.3) dropped it; build fails with "Could not find method jcenter()".
+        // If the Android Resolver re-adds it on resolve, delete it again (or update EDM).
         mavenCentral()
     }
 }
@@ -37,7 +38,8 @@ android {
     namespace "com.unity3d.player"
     ndkPath "**NDKPATH**"
     ndkVersion "**NDKVERSION**"
-  packaging {
+  packagingOptions {
+      exclude ('/lib/arm64-v8a/*' + '*')
       exclude ('/lib/armeabi/*' + '*')
       exclude ('/lib/mips/*' + '*')
       exclude ('/lib/mips64/*' + '*')
