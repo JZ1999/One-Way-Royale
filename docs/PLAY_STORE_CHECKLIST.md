@@ -4,7 +4,7 @@ Lo publica **Joseph (JZ1999) en su cuenta de Play**. Alejandro lo confirmó el 2
 ✅ hecho · ❌ falta · ❓ hay que preguntarle a Joseph
 
 ## Ficha
-- ✅ **Icono 512**: variante A "corona", elegida por Alejandro el 2026-12-16 → `docs/store/graphics/final/owr_icon_512.png` (opaco). Hay un adaptive icon (432, con zona segura de 264) en `Assets/GameAssets/Images/Icons/` y se asigna en Player Settings con `OwrPlayStoreTools.AssignAndroidIcons`. Las fuentes están en `docs/store/graphics/src/`. El icono viejo `Assets/playstore.png` queda como icono por defecto para las otras plataformas.
+- ✅ **Icono 512**: tema Ready Games, variante B "Dash" (la mascota robot-arcade en voxel 3D corriendo por la pista, con corona), elegida por Alejandro el 2026-12-17. Está en `docs/store/graphics/ready/final/owr_icon_512.png`, más el adaptive 432 con la zona segura de 264. Reemplaza los PNG de `Assets/GameAssets/Images/Icons/` con los mismos nombres y GUIDs, así que Player Settings no cambia. Fuentes: `docs/store/graphics/src/ready_mascot.py`, `compose_ready_icons.py` y `make_ready_final.py`. Ready Games dio permiso para usar la mascota. El icono A anterior (personaje MMMM) quedó en `docs/store/graphics/final/`.
 - ❓ **Feature graphic 1024x500**: no está en el repo. `Assets/GameAssets/Images/cover.png` mide 1024x1536, no sirve como feature graphic.
 - ❌ **≥2 capturas de teléfono**: no están en el repo.
 - ❌ **Descripción corta (≤80) y larga**: no están en el repo.
