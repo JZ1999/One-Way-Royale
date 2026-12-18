@@ -148,7 +148,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 ROOT = bpy.data.objects.new("ReadyMascot", None)
 bpy.context.scene.collection.objects.link(ROOT)
 build_mascot()
-build_crown()
+# build_crown()  # removed 2026-12-17: Alejandro wants the icon without the crown (function kept in case it comes back)
 setup_scene((2.4, -4.6, 2.4), (0, 0, 1.45), 50)
 render("mascot_front34.png")
 # Dash pose: lean forward toward the camera side, like it is racing down the one-way track.
