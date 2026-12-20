@@ -102,7 +102,7 @@ public class PlayerMovement : MonoBehaviour
                 {
 					Player player = new Player()
 					{
-						name = PlayerPrefs.GetString("name"),
+						name = LocalPlayerName.Get(),
 						charName = PlayerPrefs.GetString("SelectedChar"),
 						actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
 					};
@@ -194,7 +194,7 @@ public class PlayerMovement : MonoBehaviour
 
 			Player player = new Player()
 			{
-				name = PlayerPrefs.GetString("name"),
+				name = LocalPlayerName.Get(),
 				charName = PlayerPrefs.GetString("SelectedChar"),
 				actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
 			};

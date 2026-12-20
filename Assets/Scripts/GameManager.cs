@@ -155,7 +155,9 @@ public class GameManager : MonoBehaviour
 
 		collectedCoin = false;
 
-		if (dead && !PhotonNetwork.InRoom)
+		// playersOnline tells the online scene apart: the loser leaves the room at once, so InRoom alone
+		// brought up the solo death screen (with its Continue button) over the online result.
+		if (dead && !PhotonNetwork.InRoom && playersOnline.Length == 0)
 		{
 			
 			if (deathScreenDelay <= 0)
@@ -180,6 +182,13 @@ public class GameManager : MonoBehaviour
 		canMove = true;
 	}
 
+
+	/// <summary>Stops the runner when an online match is cancelled, so a tap does not start a solo race meanwhile.</summary>
+	public void StopOnlineGame()
+	{
+		gameStarted = true;
+		canMove = false;
+	}
 
 	public void ResetVariables()
 	{
@@ -266,13 +275,15 @@ public class GameManager : MonoBehaviour
 	{
 		if (PhotonNetwork.InRoom)
 			PhotonNetwork.LeaveRoom();
-		yield return new WaitForSeconds(3);
+		// Realtime: must reach the menu even if the app was paused (timeScale 0).
+		yield return new WaitForSecondsRealtime(3);
 		SceneManager.LoadScene(0);
 	}
 
 	private void OnApplicationPause(bool pause)
 	{
-		if(pause)
+		// Online the race goes on for the rival, and that scene has no way to resume: never freeze it.
+		if(pause && !PhotonNetwork.InRoom)
 		{
 			Time.timeScale = 0;
 		}

@@ -3,6 +3,7 @@ using Photon.Realtime;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using TMPro;
 using System.Collections;
@@ -30,7 +31,13 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 
 	public HazardGenerator hazardGenerator;
 
-	private int playersReady = 1;
+	// Who has the match scene loaded. Actor numbers and not a count: a count went wrong when somebody left.
+	private readonly HashSet<int> readyActors = new HashSet<int>();
+
+	// A rival that never finishes loading (frozen tab, app in the background) must not block the other one forever.
+	private const float LoadTimeoutSeconds = 30f;
+	private float loadDeadline;
+	private ValidedDistanceOnline result;
 
 	public GameObject prefabMud;
 
@@ -53,29 +60,84 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 
     void Start()
     {
+		result = GetComponent<ValidedDistanceOnline>();
+		loadDeadline = Time.realtimeSinceStartup + LoadTimeoutSeconds;
 		readyTimer = _readyTimer;
 		PhotonNetwork.KeepAliveInBackground = QuickStartLobbyController.MatchBackgroundSeconds;
 		customPhotonView.RPC("Loaded", RpcTarget.All, PhotonNetwork.LocalPlayer, true);
 	}
 
+	/// <summary>Rival closed the game, lost the connection or went back: never leave the one who stays hanging.</summary>
+	public override void OnPlayerLeftRoom(Photon.Realtime.Player otherPlayer)
+	{
+		readyActors.Remove(otherPlayer.ActorNumber);
+		RemoveRival(otherPlayer.ActorNumber);
+		// Normal end: whoever loses leaves right after saying so, and the result is already on screen.
+		if (result.IsOver) return;
+
+		if (!startedOnlineGame)
+		{
+			if (RivalsAreMissing()) CancelMatch(OnlineTexts.RivalLeftTitle);
+		}
+		else if (players.Count == 1)
+		{
+			StartCoroutine(result.YouWin(mainPlayer, OnlineTexts.RivalLeftTitle, OnlineTexts.RivalLeftWin));
+		}
+	}
+
+	private void RemoveRival(int actorNumber)
+	{
+		int index = players.FindIndex(p => p != mainPlayer
+			&& p.GetComponentInParent<PlayerMovement>().playerData.actorNumber == actorNumber);
+		if (index < 0) return;
+		Destroy(players[index]);
+		players.RemoveAt(index);
+	}
+
+	/// <summary>Alone in a room made for more. (Rooms of 1 are allowed: that is how the match is tested solo in the Editor.)</summary>
+	private static bool RivalsAreMissing() =>
+		PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount == 1 && PhotonNetwork.CurrentRoom.MaxPlayers > 1;
+
+	/// <summary>The match cannot start or go on: says why and returns to the menu.</summary>
+	private void CancelMatch(string reason)
+	{
+		result.Cancel();
+		uiReadyTimer.SetActive(false);
+		gameManager.StopOnlineGame();
+		MatchNotice.Show(reason, OnlineTexts.BackToMenu);
+		StartCoroutine(gameManager.GoToMainMenu());
+	}
+
 	// If Photon drops mid-match (eg. socket errors, connection loss), don't leave the
-	// match frozen with a dead connection - bail out to the menu, which reconnects on
+	// match frozen with a dead connection - say it and go to the menu, which reconnects on
 	// its own via NetworkManager.Start().
 	public override void OnDisconnected(DisconnectCause cause)
 	{
 		base.OnDisconnected(cause);
 		Debug.LogWarning("Photon disconnected during match (" + cause + "). Returning to main menu.");
-		SceneManager.LoadScene(0);
+		// Already on the way to the menu: the match ended, or the player tapped "main menu".
+		if (result.IsOver || cause == DisconnectCause.DisconnectByClientLogic) return;
+		CancelMatch(OnlineTexts.ConnectionLostTitle);
 	}
 
     void Update()
     {
-		if (playersReady == PhotonNetwork.CurrentRoom?.PlayerCount)
+		if (startedOnlineGame || result.IsOver || PhotonNetwork.CurrentRoom == null)
+			return;
+
+		if (PhotonNetwork.PlayerList.All(p => readyActors.Contains(p.ActorNumber)))
         {
+			// The rival left while this scene was loading: there was nobody here to get OnPlayerLeftRoom.
+			if (RivalsAreMissing())
+			{
+				CancelMatch(OnlineTexts.RivalLeftTitle);
+				return;
+			}
+
 			if (initialTime == 0)
 				initialTime = PhotonNetwork.ServerTimestamp;
 			
-			if(readyTimer <= 0 && !startedOnlineGame) {
+			if(readyTimer <= 0) {
 				uiReadyTimer.SetActive(false);
 				gameManager.StartOnlineGame();
 				startedOnlineGame = true;
@@ -86,6 +148,10 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 				uiReadyTimer.GetComponentsInChildren<TMP_Text>()[0].text = readyTimer + "";
 			}
         }
+		else if (Time.realtimeSinceStartup > loadDeadline)
+		{
+			CancelMatch(OnlineTexts.RivalNotReadyTitle);
+		}
     }
 
     // Start is called before the first frame update
@@ -118,11 +184,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 	[PunRPC]
 	void Loaded(Photon.Realtime.Player sender, bool loaded)
     {
-		Debug.Log("request");
-
-		if (sender.IsLocal)
-			return;
-		playersReady += 1;
+		readyActors.Add(sender.ActorNumber);
 	}
 
 	[PunRPC]

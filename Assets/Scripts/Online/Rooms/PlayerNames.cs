@@ -12,11 +12,18 @@ public static class PlayerNames
     /// <summary>
     /// Keeps letters (any language), digits, spaces, '_' and '-'. Drops rich-text tags' brackets, control and
     /// direction-override characters, emoji (missing in the fonts) and '.', '/', ':' '@' (no links or e-mails).
-    /// Returns "" when nothing usable is left.
+    /// Returns "" when nothing usable is left or the name has a blocked word: the caller then uses the default name.
     /// </summary>
     public static string Clean(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return "";
+        string clean = KeepAllowed(raw);
+        // Both forms: cleaning can join a word ("f.u.c.k") or glue two ("el.culo").
+        return BlockedNames.IsBlocked(raw) || BlockedNames.IsBlocked(clean) ? "" : clean;
+    }
+
+    static string KeepAllowed(string raw)
+    {
 
         var clean = new StringBuilder(MaxLength);
         bool lastWasMark = false;

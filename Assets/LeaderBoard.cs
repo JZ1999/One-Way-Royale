@@ -24,7 +24,7 @@ public class LeaderBoard : MonoBehaviour
             GameObject instance = Instantiate(leaderboardEntry, leaderboard);
 
 			// Should only have 2 children
-			instance.GetComponentsInChildren<TMP_Text>()[0].text = entries.results[i].name;
+			instance.GetComponentsInChildren<TMP_Text>()[0].text = PlayerNames.ForDisplay(entries.results[i].name); // written by other players
 			instance.GetComponentsInChildren<TMP_Text>()[1].text = entries.results[i].distance.ToString() + "m";
 		}
     }

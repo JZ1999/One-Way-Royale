@@ -10,8 +10,9 @@ public class ValidedDistanceOnline : MonoBehaviour
     private float distance;
 
     public bool win = false;
-    public GameObject winText;
-    public GameObject loseText;
+
+    /// <summary>The match has a result (or was cancelled): nothing that happens later can change it.</summary>
+    public bool IsOver { get; private set; }
 
     [Range(100,1500)]
     public float objective;
@@ -24,25 +25,36 @@ public class ValidedDistanceOnline : MonoBehaviour
     // Update is called once per frame
 
 
-    public IEnumerator YouWin(GameObject player)
+    /// <summary>The result is shown at once; the menu waits a little so the winner sees the rival fall.</summary>
+    public IEnumerator YouWin(GameObject player, string title = OnlineTexts.WinTitle, string body = OnlineTexts.BackToMenu)
     {
+        if (IsOver) yield break;
+        IsOver = true;
         win = true;
-        yield return new WaitForSeconds(3);
+        MatchNotice.Show(title, body);
+        // Realtime: the winner must not hang here if the app was paused (timeScale 0).
+        yield return new WaitForSecondsRealtime(3);
         Destroy(player.GetComponent<Rigidbody>());
         Destroy(player.GetComponent<Collider>());
-        winText.SetActive(true);
         endGame();
     }
 
 
     public void YouLose()
     {
-        if (!win)
+        if (!IsOver)
         {
-            loseText.SetActive(true);
+            IsOver = true;
+            MatchNotice.Show(OnlineTexts.LoseTitle, OnlineTexts.BackToMenu);
             endGame();
         }
     }
+
+	/// <summary>Ends the match without a winner.</summary>
+	public void Cancel()
+	{
+		IsOver = true;
+	}
 
 	public void endGame()
 	{

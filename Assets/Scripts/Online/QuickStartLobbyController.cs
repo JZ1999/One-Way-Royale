@@ -41,6 +41,7 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 	string requestedRoom;
 	bool creatingPrivate;
 	int createAttempts;
+	bool playingNow;   // the current attempt comes from "Play now"
 	float enterDeadline;
 
 	void Start()
@@ -65,13 +66,20 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 	public void JoinRandomOrCreateRoom()
 	{
 		if (!BeginEntering(null)) return;
-		// Atomic join-or-create: avoids the race where two clients that both
-		// search for a room at nearly the same time (eg. Multiplayer Play Mode's
-		// Main + Clone starting together) find none and each create their own room.
-		CheckSent(PhotonNetwork.JoinRandomOrCreateRoom(
-			roomName: OnlineRules.NewCode(),
-			roomOptions: OnlineRules.NewRoomOptions(LocalPlayerName.Get(), roomSize, isPrivate: false)));
+		playingNow = true;
+		CheckSent(PhotonNetwork.JoinRandomRoom());
 	}
+
+	/// <summary>
+	/// No open room: meet whoever tapped "Play now" at the same moment. JoinRandomOrCreateRoom is not enough,
+	/// it leaves both alone in their own room (see <see cref="OnlineRules.MeetingCode"/>).
+	/// </summary>
+	void MeetOrCreateRoom()
+	{
+		CheckSent(PhotonNetwork.JoinOrCreateRoom(OnlineRules.MeetingCode(PhotonNetwork.ServerTimestamp), PublicRoom(), TypedLobby.Default));
+	}
+
+	RoomOptions PublicRoom() => OnlineRules.NewRoomOptions(LocalPlayerName.Get(), roomSize, isPrivate: false);
 
 	/// <summary>Creates a public room (kept without parameters: the scene's old button calls it by name).</summary>
 	public void CreateRoom() => CreateRoom(false);
@@ -112,6 +120,7 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 	{
 		if (State != RoomState.None) return false;   // double tap
 		requestedRoom = roomName;
+		playingNow = false;
 		enterDeadline = Time.unscaledTime + EnterTimeoutSeconds;
 		PhotonNetwork.NickName = LocalPlayerName.Get();
 		SetState(RoomState.Entering);
@@ -159,6 +168,13 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 	public override void OnJoinRoomFailed(short returnCode, string message)
 	{
 		Debug.LogWarning("Join failed " + returnCode + ": " + message);
+		if (playingNow && State == RoomState.Entering)
+		{
+			// Third player of the same moment: the meeting room is already full or started.
+			playingNow = false;
+			CheckSent(PhotonNetwork.JoinRandomOrCreateRoom(roomName: OnlineRules.NewCode(), roomOptions: PublicRoom()));
+			return;
+		}
 		switch (returnCode)
 		{
 			case ErrorCode.GameFull: Fail(OnlineTexts.ErrorRoomFull); break;
@@ -170,6 +186,11 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 
 	public override void OnJoinRandomFailed(short returnCode, string message)
 	{
+		if (returnCode == ErrorCode.NoRandomMatchFound && playingNow && State == RoomState.Entering)
+		{
+			MeetOrCreateRoom();
+			return;
+		}
 		Debug.LogWarning("Play now failed " + returnCode + ": " + message);
 		Fail(OnlineTexts.ErrorOther);
 	}

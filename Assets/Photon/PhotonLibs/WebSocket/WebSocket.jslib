@@ -71,13 +71,15 @@ SocketState: function (socketInstance)
     return socket.socket.readyState;
 },
 
+SocketError__deps: ['$stringToUTF8'],
 SocketError: function (socketInstance, ptr, bufsize)
 {
  	var socket = webSocketInstances[socketInstance];
  	if (socket.error == null)
  		return 0;
-    var str = socket.error.slice(0, Math.max(0, bufsize - 1));
-    writeStringToMemory(str, ptr, false);
+    // Local fix over PUN: writeStringToMemory no longer exists in Unity 6's Emscripten. Any lost connection
+    // threw here and froze the whole web game. Keep this if Photon is updated.
+    stringToUTF8(socket.error, ptr, bufsize);
     return 1;
 },
 

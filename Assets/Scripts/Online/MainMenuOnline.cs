@@ -40,7 +40,6 @@ public class MainMenuOnline : MonoBehaviourPun, IPunObservable
         if (fullSince < 0) fullSince = Time.unscaledTime;
         if (Time.unscaledTime - fullSince < StartDelaySeconds) return;
 
-        isStartingGame = true;
         // Only the Master Client should trigger the scene load: PhotonNetwork.LoadLevel()
         // sets a synced room property, and PUN's AutomaticallySyncScene automatically loads
         // the same scene on every other client once that property arrives. Letting every
@@ -48,8 +47,10 @@ public class MainMenuOnline : MonoBehaviourPun, IPunObservable
         // own (possibly lagging) local view of PlayerCount, instead of a single authoritative
         // trigger - this is what caused the two players to enter the match at visibly
         // different times.
+        // The others keep checking: if the master leaves right now, they must be able to wait for a new rival.
         if (PhotonNetwork.IsMasterClient)
         {
+            isStartingGame = true;
             QuickStartRoomController.StartGame();
         }
     }

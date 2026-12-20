@@ -48,5 +48,13 @@ public static class OnlineTexts
     public const string ErrorConnectionLost = "Connection lost.";
     public const string ErrorOther = "Could not enter. Try again.";
 
+    public const string WinTitle = "YOU WIN!";
+    public const string LoseTitle = "YOU LOSE";
+    public const string RivalLeftTitle = "YOUR RIVAL LEFT";
+    public const string RivalLeftWin = "You win!";
+    public const string RivalNotReadyTitle = "YOUR RIVAL DID NOT LOAD";
+    public const string ConnectionLostTitle = "CONNECTION LOST";
+    public const string BackToMenu = "Back to the menu...";
+
     public static string Players(int count, int max) => count + "/" + max + " players";
 }

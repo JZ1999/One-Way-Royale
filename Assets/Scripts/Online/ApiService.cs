@@ -11,7 +11,7 @@ public class ApiService
     public void RegisterTemporaryAccount()
     {
         AccountModel Acc = new AccountModel() {
-            name = PlayerPrefs.GetString("name"),
+            name = LocalPlayerName.Get(),
             uuid = PlayerPrefs.GetString("uuid"),
             device = SystemInfo.deviceType.ToString(),
         };
@@ -67,7 +67,7 @@ public class ApiService
     {
         LeadetBoardModel LeaderBoard = new LeadetBoardModel()
         {
-            name = PlayerPrefs.GetString("name"),
+            name = LocalPlayerName.Get(),
             account_uuid = PlayerPrefs.GetString("uuid"),
             distance = PlayerPrefs.GetString("distance"),
         };

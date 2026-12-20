@@ -34,6 +34,21 @@ public static class OnlineRules
         return new string(code);
     }
 
+    const uint MeetingWindowMs = 10000;
+
+    /// <summary>
+    /// Room code that everybody who taps "Play now" in the same 10 seconds agrees on, from the server's clock.
+    /// Photon needs a moment to offer a new room to others: two players tapping at once found nothing and
+    /// each one waited alone in their own room.
+    /// </summary>
+    public static string MeetingCode(int serverTimestampMs)
+    {
+        uint n = unchecked((uint)serverTimestampMs / MeetingWindowMs * 2654435761u);   // scrambled, to look like any other code
+        var code = new char[CodeLength];
+        for (int i = 0; i < code.Length; i++) { code[i] = CodeAlphabet[(int)(n % CodeAlphabet.Length)]; n /= (uint)CodeAlphabet.Length; }
+        return new string(code);
+    }
+
     /// <summary>Upper-cases and drops anything that cannot be part of a code (spaces, dashes, look-alikes).</summary>
     public static string CleanCode(string typed)
     {
