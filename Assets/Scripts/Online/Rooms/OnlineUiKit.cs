@@ -78,6 +78,7 @@ public class OnlineUiKit
     {
         Image face = Box(name, parent, sprite, sprite != null ? Color.white : OnlineUiTheme.Lime);
         var button = face.gameObject.AddComponent<Button>();
+        button.targetGraphic = face;   // Unity sets it in Awake, which never ran for buttons built inside a hidden dialog
         ColorBlock colors = button.colors;   // same feedback as the rest of the Ready menu
         colors.highlightedColor = colors.selectedColor = Color.white;
         colors.pressedColor = new Color(0.8f, 0.8f, 0.85f);
