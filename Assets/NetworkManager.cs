@@ -1,18 +1,20 @@
-﻿using Photon.Pun;
+﻿using System.Collections;
+using Photon.Pun;
 using UnityEngine;
 
 public class NetworkManager : MonoBehaviourPunCallbacks
 {
-	// Start is called before the first frame update
+	// Without a pause, having no internet means one failed attempt after another, non-stop.
+	const float ReconnectDelaySeconds = 3f;
+
 	void Start()
 	{
-		PhotonNetwork.ConnectUsingSettings();
+		OnlineConnection.Connect();
 	}
 
 	public override void OnConnectedToMaster()
 	{
 		base.OnConnectedToMaster();
-		PhotonNetwork.ConnectToRegion("us");
 		Debug.LogWarning("Connected " + PhotonNetwork.CloudRegion);
 		PhotonNetwork.AutomaticallySyncScene = true;
 	}
@@ -23,12 +25,14 @@ public class NetworkManager : MonoBehaviourPunCallbacks
 	{
 		base.OnDisconnected(cause);
 		Debug.LogWarning("Photon disconnected (" + cause + "). Reconnecting.");
-		PhotonNetwork.ConnectUsingSettings();
+		StopAllCoroutines();
+		StartCoroutine(ReconnectLater());
 	}
 
-	// Update is called once per frame
-	void Update()
+	private IEnumerator ReconnectLater()
 	{
-
+		// Realtime: GameManager leaves timeScale at 0 after a pause.
+		yield return new WaitForSecondsRealtime(ReconnectDelaySeconds);
+		OnlineConnection.Connect();
 	}
 }

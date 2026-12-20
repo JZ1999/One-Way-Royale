@@ -54,6 +54,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
     void Start()
     {
 		readyTimer = _readyTimer;
+		PhotonNetwork.KeepAliveInBackground = QuickStartLobbyController.MatchBackgroundSeconds;
 		customPhotonView.RPC("Loaded", RpcTarget.All, PhotonNetwork.LocalPlayer, true);
 	}
 
@@ -95,7 +96,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 		customPhotonView.ViewID = 1;
 		CreatePlayer();
 		Player player = new Player() {
-			name = PlayerPrefs.GetString("name"),
+			name = LocalPlayerName.Get(),
 			charName = PlayerPrefs.GetString("SelectedChar"),
 			isMe = false,
 			actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
@@ -158,7 +159,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 				
 				Transform nameTranform = Instantiate(playerName, playerObject.transform).transform;
 				nameTranform.position += Vector3.up * -.5f;
-				nameTranform.GetComponent<TextMeshPro>().text = player.name;
+				nameTranform.GetComponent<TextMeshPro>().text = PlayerNames.ForDisplay(player.name); // sent by another device
 				players.Add(playerObject);
 				playerObject.transform.parent = otherPlayer;
 				Destroy(playerObject.GetComponent<Rigidbody>());
@@ -281,7 +282,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 		
 		Player playerData = new Player()
 		{
-			name = PlayerPrefs.GetString("name"),
+			name = LocalPlayerName.Get(),
 			charName = PlayerPrefs.GetString("SelectedChar"),
 			isMe = true,
 			actorNumber = PhotonNetwork.LocalPlayer.ActorNumber

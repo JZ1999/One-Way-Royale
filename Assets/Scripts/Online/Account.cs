@@ -37,7 +37,7 @@ public class Account : MonoBehaviour
     }
 
     public void RegisterAccount() {
-        PlayerPrefs.SetString("name", nameField.text);
+        PlayerPrefs.SetString("name", PlayerNames.Clean(nameField.text)); // strangers see it: room list and leaderboard
         api.RegisterTemporaryAccount();
         panel.SetActive(false);
     }

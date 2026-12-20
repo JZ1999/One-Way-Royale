@@ -36,6 +36,10 @@ public class QuickStartRoomController : MonoBehaviourPunCallbacks
 	public void StartGame()
 	{
 		Debug.Log("Starting Game");
+		// Out of the list and closed for good: otherwise, when a player leaves mid-match,
+		// the room shows up again as 1/2 and strangers drop into a finished race.
+		PhotonNetwork.CurrentRoom.IsOpen = false;
+		PhotonNetwork.CurrentRoom.IsVisible = false;
 		PhotonNetwork.LoadLevel(multiplayerSceneIndex);	
 	}
 }

@@ -1,10 +1,27 @@
+using System;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
 using UnityEngine.UI;
 
+public enum RoomState { None, Entering, Waiting }
+
+/// <summary>
+/// Creates, joins and leaves rooms from the menu. Reports through <see cref="Changed"/> and <see cref="Failed"/>;
+/// it draws nothing. The match itself is started by <see cref="MainMenuOnline"/> when the room is full.
+/// </summary>
 public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 {
+	const float EnterTimeoutSeconds = 15f;
+	const int MaxCreateAttempts = 3;
+
+	// While the app is in the background Photon keeps the player (and the room) alive this long.
+	// Public: short, so a host who closed the game does not leave a ghost room in everybody's list.
+	// Private: long, because the host switches apps to send the code to a friend.
+	const float PublicBackgroundSeconds = 15f;
+	const float PrivateBackgroundSeconds = 180f;
+	/// <summary>PUN's default; GameSetupController restores it, so a match does not inherit the waiting-room limits.</summary>
+	public const float MatchBackgroundSeconds = 60f;
 
 	public GameObject quickStartButton;
 	public GameObject quickCancelButton;
@@ -12,75 +29,175 @@ public class QuickStartLobbyController : MonoBehaviourPunCallbacks
 	public GameObject masterObject;
 	public GameObject UIOnline;
 
-	public override void OnConnectedToMaster()
-	{
-		base.OnConnectedToMaster();
-		Debug.Log("Connected " + PhotonNetwork.CloudRegion);
-		PhotonNetwork.AutomaticallySyncScene = true;
-		quickStartButton.GetComponent<Button>().interactable = true;
-	}
+	/// <summary>The state or the players of the room changed.</summary>
+	public event Action Changed;
+	/// <summary>Could not enter, or the room was lost. Room name (null if it was not a specific one) and text for the player.</summary>
+	public event Action<string, string> Failed;
 
-	// Start is called before the first frame update
+	public RoomState State { get; private set; }
+	public bool IsRoomFull => PhotonNetwork.CurrentRoom != null
+		&& PhotonNetwork.CurrentRoom.PlayerCount >= PhotonNetwork.CurrentRoom.MaxPlayers;
+
+	string requestedRoom;
+	bool creatingPrivate;
+	int createAttempts;
+	float enterDeadline;
+
 	void Start()
-    {
+	{
 		// NetworkManager already connects on menu load; forcing a Disconnect()
 		// immediately followed by ConnectUsingSettings() here raced with that
 		// connection tearing down and caused ObjectDisposedException crashes on
-		// the socket's receive thread. Only (re)connect if we're not already.
-		if (!PhotonNetwork.IsConnectedAndReady)
-		{
-			PhotonNetwork.ConnectUsingSettings();
-		}
-		quickStartButton.GetComponent<Button>().interactable = PhotonNetwork.IsConnectedAndReady;
+		// the socket's receive thread. Connect() does nothing if already connecting.
+		OnlineConnection.Connect();
+		// Always tappable: without internet the room screen explains it, a grey button does not.
+		quickStartButton.GetComponent<Button>().interactable = true;
+	}
 
+	void Update()
+	{
+		if (State == RoomState.Entering && Time.unscaledTime > enterDeadline)
+			Fail(OnlineTexts.ErrorNoAnswer);
+	}
+
+	// ---------------------------------------------------------------- actions
+	/// <summary>"Play now": any open public room, or a new public one.</summary>
+	public void JoinRandomOrCreateRoom()
+	{
+		if (!BeginEntering(null)) return;
+		// Atomic join-or-create: avoids the race where two clients that both
+		// search for a room at nearly the same time (eg. Multiplayer Play Mode's
+		// Main + Clone starting together) find none and each create their own room.
+		CheckSent(PhotonNetwork.JoinRandomOrCreateRoom(
+			roomName: OnlineRules.NewCode(),
+			roomOptions: OnlineRules.NewRoomOptions(LocalPlayerName.Get(), roomSize, isPrivate: false)));
+	}
+
+	/// <summary>Creates a public room (kept without parameters: the scene's old button calls it by name).</summary>
+	public void CreateRoom() => CreateRoom(false);
+
+	public void CreateRoom(bool isPrivate)
+	{
+		if (!BeginEntering(null)) return;
+		creatingPrivate = isPrivate;
+		createAttempts = 0;
+		SendCreateRoom();
+	}
+
+	/// <summary>Joins a room of the list, or a private one by its code (the code is the room's name).</summary>
+	public void JoinRoom(string code)
+	{
+		if (!BeginEntering(code)) return;
+		CheckSent(PhotonNetwork.JoinRoom(code));
+	}
+
+	public void Leave()
+	{
+		// becomeInactive false: the place must be free at once, or the room would look taken by nobody.
+		if (PhotonNetwork.InRoom) PhotonNetwork.LeaveRoom(false);
+		SetState(RoomState.None);
+	}
+
+	/// <summary>Old "Cancel" button of the scene.</summary>
+	public void QuickCancel() => Leave();
+
+	void SendCreateRoom()
+	{
+		createAttempts++;
+		CheckSent(PhotonNetwork.CreateRoom(OnlineRules.NewCode(),
+			OnlineRules.NewRoomOptions(LocalPlayerName.Get(), roomSize, creatingPrivate)));
+	}
+
+	bool BeginEntering(string roomName)
+	{
+		if (State != RoomState.None) return false;   // double tap
+		requestedRoom = roomName;
+		enterDeadline = Time.unscaledTime + EnterTimeoutSeconds;
+		PhotonNetwork.NickName = LocalPlayerName.Get();
+		SetState(RoomState.Entering);
+		return true;
+	}
+
+	/// <summary>PUN returns false, without any callback, when it cannot even send the request.</summary>
+	void CheckSent(bool sent)
+	{
+		if (!sent) Fail(OnlineTexts.ErrorNoAnswer);
+	}
+
+	void Fail(string message)
+	{
+		string room = requestedRoom;
+		SetState(RoomState.None);
+		Failed?.Invoke(room, message);
+	}
+
+	void SetState(RoomState state)
+	{
+		State = state;
+		Changed?.Invoke();
+	}
+
+	// ---------------------------------------------------------------- Photon answers
+	public override void OnConnectedToMaster()
+	{
+		Debug.Log("Connected " + PhotonNetwork.CloudRegion);
+		PhotonNetwork.AutomaticallySyncScene = true;
+	}
+
+	public override void OnJoinedRoom()
+	{
+		if (State != RoomState.Entering)
+		{
+			// The answer came after the timeout: the player is back in the list, do not drag them in.
+			PhotonNetwork.LeaveRoom(false);
+			return;
+		}
+		PhotonNetwork.KeepAliveInBackground = PhotonNetwork.CurrentRoom.IsVisible ? PublicBackgroundSeconds : PrivateBackgroundSeconds;
+		SetState(RoomState.Waiting);
+	}
+
+	public override void OnJoinRoomFailed(short returnCode, string message)
+	{
+		Debug.LogWarning("Join failed " + returnCode + ": " + message);
+		switch (returnCode)
+		{
+			case ErrorCode.GameFull: Fail(OnlineTexts.ErrorRoomFull); break;
+			case ErrorCode.GameClosed: Fail(OnlineTexts.ErrorRoomStarted); break;
+			case ErrorCode.GameDoesNotExist: Fail(OnlineTexts.ErrorRoomGone); break;
+			default: Fail(OnlineTexts.ErrorOther); break;
+		}
 	}
 
 	public override void OnJoinRandomFailed(short returnCode, string message)
 	{
-		base.OnJoinRandomFailed(returnCode, message);
-		Debug.Log("Failed to join room returnCode: "+returnCode+" message: "+message);
-		CreateRoom();
-	}
-
-	public void CreateRoom()
-	{
-		Debug.Log("Creating room");
-		int randomRoomNumber = Random.Range(0, 10_000);
-		RoomOptions roomOptions = new RoomOptions() { IsVisible = true, IsOpen = true, MaxPlayers = (byte) roomSize };
-		string masterName = PlayerPrefs.GetString("name");
-		string nameRoom = masterName + "@" + randomRoomNumber;
-		masterObject.SetActive(true);
-		UIOnline.SetActive(false);
-		PhotonNetwork.CreateRoom(nameRoom, roomOptions);
-		Debug.Log(nameRoom);
+		Debug.LogWarning("Play now failed " + returnCode + ": " + message);
+		Fail(OnlineTexts.ErrorOther);
 	}
 
 	public override void OnCreateRoomFailed(short returnCode, string message)
 	{
-		base.OnCreateRoomFailed(returnCode, message);
-		CreateRoom();
+		Debug.LogWarning("Create failed " + returnCode + ": " + message);
+		// Only a repeated code is worth retrying; retrying any error looped forever.
+		bool codeTaken = returnCode == ErrorCode.GameIdAlreadyExists;
+		if (codeTaken && State == RoomState.Entering && createAttempts < MaxCreateAttempts) SendCreateRoom();
+		else Fail(OnlineTexts.ErrorOther);
 	}
 
-	public void JoinRandomOrCreateRoom()
-    {
-		UIOnline.SetActive(false);
-		masterObject.SetActive(true);
+	public override void OnPlayerEnteredRoom(Photon.Realtime.Player newPlayer) => Changed?.Invoke();
 
-		// Atomic join-or-create: avoids the race where two clients that both
-		// search for a room at nearly the same time (eg. Multiplayer Play Mode's
-		// Main + Clone starting together) find none and each create their own room.
-		int randomRoomNumber = Random.Range(0, 10_000);
-		string masterName = PlayerPrefs.GetString("name");
-		string nameRoom = masterName + "@" + randomRoomNumber;
-		RoomOptions roomOptions = new RoomOptions() { IsVisible = true, IsOpen = true, MaxPlayers = (byte) roomSize };
+	public override void OnPlayerLeftRoom(Photon.Realtime.Player otherPlayer) => Changed?.Invoke();
 
-		PhotonNetwork.JoinRandomOrCreateRoom(roomName: nameRoom, roomOptions: roomOptions);
-	}
-
-	public void QuickCancel()
+	/// <summary>The host left before the match: the new host's name must be the one in the list.</summary>
+	public override void OnMasterClientSwitched(Photon.Realtime.Player newMasterClient)
 	{
-		quickCancelButton.SetActive(false);
-		quickStartButton.SetActive(true);
-		PhotonNetwork.LeaveRoom();
+		if (newMasterClient.IsLocal)
+			PhotonNetwork.CurrentRoom.SetCustomProperties(
+				new ExitGames.Client.Photon.Hashtable { { OnlineRules.HostNameKey, LocalPlayerName.Get() } });
+		Changed?.Invoke();
+	}
+
+	public override void OnDisconnected(DisconnectCause cause)
+	{
+		if (State != RoomState.None) Fail(OnlineTexts.ErrorConnectionLost);
 	}
 }

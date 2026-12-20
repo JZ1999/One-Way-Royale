@@ -245,15 +245,14 @@ public class MainMenu : MonoBehaviour
     {
 		profileButton.SetActive(false);
 		selectMode.SetActive(false);
-		onlineUI.SetActive(true);
+		// The room list is the whole online entry; RoomsUI is on this same Canvas object.
+		GetComponent<RoomsUI>().Open(BackToSelectMode);
 	}
 
 	public void SearchRoomUI()
     {
-		profileButton.SetActive(false);
-		PhotonNetwork.JoinLobby();
-		onlineUI.SetActive(false);
-		availableRooms.SetActive(true);
+		// Called by buttons of the old online panels, still in the scene but no longer shown.
+		OnlineUI();
 	}
 
 	public void BackToUIOnline()

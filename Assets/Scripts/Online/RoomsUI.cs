@@ -1,111 +1,208 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
+﻿using System.Collections.Generic;
+using System.Linq;
 using Photon.Pun;
 using Photon.Realtime;
-using UnityEngine.UI;
+using UnityEngine;
 
-public class RoomsUI : MonoBehaviourPunCallbacks, IPunCallbacks
+/// <summary>
+/// Online screen of the main menu: keeps the list of open rooms up to date and turns taps into room actions.
+/// Drawing is in <see cref="RoomBrowserView"/>; creating/joining is in <see cref="QuickStartLobbyController"/>.
+/// </summary>
+public class RoomsUI : MonoBehaviourPunCallbacks
 {
-    // Start is called before the first frame update
-    public GameObject lobbyGrid;
-    public GameObject lobbyButton;
-    public GameObject masterObject;
-    public GameObject availableRooms;
+    // Photon pushes the list right after joining the lobby. If nothing came in this time, there are no rooms.
+    const float ListGraceSeconds = 2f;
+    // Each manual refresh leaves and rejoins the lobby; this stops nervous tapping from flooding the server.
+    const float RefreshCooldownSeconds = 1.5f;
 
-    void Start()
+    readonly RoomDirectory directory = new RoomDirectory();
+    QuickStartLobbyController rooms;
+    RoomBrowserView view;
+    System.Action onClosed;
+
+    bool isOpen;
+    bool listReceived;
+    bool connectionFailed;
+    float lobbyJoinedAt;
+    float nextRefreshAt;
+
+    /// <summary>Opens the room list over the menu.</summary>
+    /// <param name="closed">Called when the player goes back to the menu.</param>
+    public void Open(System.Action closed)
     {
-        PhotonNetwork.AddCallbackTarget(this);
-
+        if (view == null) BuildView();
+        onClosed = closed;
+        isOpen = true;
+        view.gameObject.SetActive(true);
+        OnlineConnection.Connect();
+        EnterLobby();
+        Redraw();
     }
 
-    // Update is called once per frame
+    void BuildView()
+    {
+        rooms = FindFirstObjectByType<QuickStartLobbyController>(FindObjectsInactive.Include);
+        rooms.Changed += Redraw;
+        rooms.Failed += OnRoomFailed;
+
+        view = RoomBrowserView.Create(OnlineUiTheme.Load());
+        view.BackTapped += Close;
+        view.RefreshTapped += Refresh;
+        view.PlayNowTapped += rooms.JoinRandomOrCreateRoom;
+        view.CreateTapped += rooms.CreateRoom;
+        view.CodeEntered += rooms.JoinRoom;
+        view.RoomTapped += rooms.JoinRoom;
+        view.LeaveTapped += rooms.Leave;
+    }
+
+    void OnDestroy()
+    {
+        if (rooms == null) return;
+        rooms.Changed -= Redraw;
+        rooms.Failed -= OnRoomFailed;
+    }
+
     void Update()
     {
-        
-    } 
+        if (!isOpen) return;
 
-    public void GeneratorRoomButtons(List<RoomInfo> roomList)
-    {
-        foreach (Transform child in lobbyGrid.transform)
+        if (!listReceived && PhotonNetwork.InLobby && Time.unscaledTime > lobbyJoinedAt + ListGraceSeconds)
         {
-            GameObject.Destroy(child.gameObject);
+            listReceived = true;
+            Redraw();
         }
+        if (Input.GetKeyDown(KeyCode.Escape)) GoBack();   // Android back button
+    }
 
-        foreach (RoomInfo room in roomList) {
-            if (!room.IsOpen || !room.IsVisible || room.MaxPlayers == 0)
-                continue;
+    void GoBack()
+    {
+        if (view.IsBusy) return;
+        if (view.IsDialogOpen) view.CloseDialogs();
+        else if (!view.IsWaiting) Close();
+        else if (!rooms.IsRoomFull) rooms.Leave();
+    }
 
-            GameObject newbutton  = Instantiate(lobbyButton, lobbyGrid.transform);
-            TMPro.TextMeshProUGUI[] buttonsText = newbutton.GetComponentsInChildren<TMPro.TextMeshProUGUI>();
-            buttonsText[1].text = room.Name.Split('@')[0];
-            buttonsText[0].text = room.PlayerCount +"/" + room.MaxPlayers;
-            newbutton.GetComponent<Button>().onClick.AddListener(delegate { PhotonNetwork.JoinRoom(room.Name);
-                masterObject.SetActive(true);
-                availableRooms.SetActive(false);
-            });
+    void Close()
+    {
+        isOpen = false;
+        view.CloseDialogs();
+        view.gameObject.SetActive(false);
+        if (PhotonNetwork.InLobby) PhotonNetwork.LeaveLobby();   // stop receiving the list while nobody looks at it
+        onClosed?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- lobby
+    void EnterLobby()
+    {
+        if (!isOpen || rooms.State != RoomState.None) return;
+        if (PhotonNetwork.NetworkClientState != ClientState.ConnectedToMasterServer) return;
+        ForgetList();
+        PhotonNetwork.JoinLobby();
+    }
+
+    void Refresh()
+    {
+        if (Time.unscaledTime < nextRefreshAt) return;
+        nextRefreshAt = Time.unscaledTime + RefreshCooldownSeconds;
+
+        if (!PhotonNetwork.IsConnected)
+        {
+            connectionFailed = false;
+            OnlineConnection.Connect();
         }
+        else if (PhotonNetwork.InLobby)
+        {
+            // Photon only sends the complete list on joining: leave, and OnLeftLobby joins again.
+            PhotonNetwork.LeaveLobby();
+            ForgetList();
+            lobbyJoinedAt = Time.unscaledTime;   // still "in the lobby" until Photon answers: restart the grace time
+        }
+        else EnterLobby();
+        Redraw();
     }
 
-    override public void OnJoinedLobby()
+    void ForgetList()
     {
-        
+        directory.Clear();
+        listReceived = false;
     }
 
-    private void OnLevelWasLoaded(int level)
+    public override void OnConnectedToMaster()
     {
+        connectionFailed = false;
+        EnterLobby();   // also runs after leaving a room
+        Redraw();
     }
 
-    override public void OnLeftLobby()
+    public override void OnJoinedLobby()
     {
+        lobbyJoinedAt = Time.unscaledTime;
+        Redraw();
     }
 
-    override public void OnRoomListUpdate(List<RoomInfo> roomList)
+    public override void OnLeftLobby()
     {
-        GeneratorRoomButtons(roomList);
+        EnterLobby();
+        Redraw();
     }
 
-    override public void OnLobbyStatisticsUpdate(List<TypedLobbyInfo> lobbyStatistics)
+    public override void OnRoomListUpdate(List<RoomInfo> roomList)
     {
+        directory.Apply(roomList);
+        listReceived = true;
+        Redraw();
     }
 
-    override public void OnConnected()
+    public override void OnDisconnected(DisconnectCause cause)
     {
+        connectionFailed = true;
+        ForgetList();
+        Redraw();
     }
 
-    override public void OnConnectedToMaster()
+    // ---------------------------------------------------------------- rooms
+    void OnRoomFailed(string roomName, string message)
     {
+        if (roomName != null) directory.Remove(roomName);
+        EnterLobby();
+        Redraw();
+        if (isOpen) view.ShowToast(message);
     }
 
-    override public void OnDisconnected(DisconnectCause cause)
+    void Redraw()
     {
+        if (!isOpen) return;
+        view.SetBusy(rooms.State == RoomState.Entering);
+
+        if (rooms.State == RoomState.Waiting && PhotonNetwork.CurrentRoom != null)
+        {
+            Room room = PhotonNetwork.CurrentRoom;
+            List<string> names = PhotonNetwork.PlayerList.OrderByDescending(p => p.IsMasterClient)
+                                              .Select(p => PlayerNames.ForDisplay(p.NickName)).ToList();
+            view.ShowWaiting(room.Name, !room.IsVisible, names, room.MaxPlayers);
+            return;
+        }
+        view.ShowList(ListState(), directory.Joinable().Select(ToRow).ToList(), CanEnterRooms());
     }
 
-    override public void OnRegionListReceived(RegionHandler regionHandler)
+    /// <summary>Photon refuses room requests in the moments between states (joining the lobby, changing server).</summary>
+    static bool CanEnterRooms() =>
+        PhotonNetwork.NetworkClientState == ClientState.JoinedLobby
+        || PhotonNetwork.NetworkClientState == ClientState.ConnectedToMasterServer;
+
+    RoomListState ListState()
     {
+        if (listReceived && PhotonNetwork.InLobby) return RoomListState.Ready;
+        if (PhotonNetwork.IsConnectedAndReady) return RoomListState.Loading;
+        bool offline = connectionFailed || Application.internetReachability == NetworkReachability.NotReachable;
+        return offline ? RoomListState.Offline : RoomListState.Connecting;
     }
 
-    override public void OnCustomAuthenticationResponse(Dictionary<string, object> data)
+    static RoomRow ToRow(RoomInfo room) => new RoomRow
     {
-    }
-
-    override public void OnCustomAuthenticationFailed(string debugMessage)
-    {
-    }
-    
-    public void OnOwnershipRequest(PhotonView targetView, Photon.Realtime.Player requestingPlayer)
-    {
-        throw new System.NotImplementedException();
-    }
-
-    public void OnOwnershipTransfered(PhotonView targetView, Photon.Realtime.Player previousOwner)
-    {
-        throw new System.NotImplementedException();
-    }
-
-    public void OnOwnershipTransferFailed(PhotonView targetView, Photon.Realtime.Player senderOfFailedRequest)
-    {
-        throw new System.NotImplementedException();
-    }
-    
+        Code = room.Name,
+        HostName = RoomDirectory.HostName(room),
+        Players = room.PlayerCount,
+        MaxPlayers = room.MaxPlayers,
+    };
 }
