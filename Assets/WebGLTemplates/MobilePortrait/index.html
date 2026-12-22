@@ -146,7 +146,56 @@
         });
       };
 
-      document.body.appendChild(script);
+      // Ready Dash migration (2026-12-22): Unity keeps the save in IndexedDB under
+      // "/idbfs/<md5 of origin + folder, no trailing slash>", so moving from /one-way-build/
+      // to /ready-dash/ would lose coins, runners, name and uuid. Same origin (github.io), so
+      // we copy the old entry before Unity mounts its file system. Never overwrites a save.
+      // DON'T change the keys: md5("https://alejandrozumbado.github.io/one-way-build") and
+      // md5("https://alejandrozumbado.github.io/ready-dash"). On any other host they match
+      // nothing and the copy is a no-op.
+      var OLD_SAVE_KEY = "/idbfs/c603b9c5e8c0ec9219bafb56e0eac746";
+      var NEW_SAVE_KEY = "/idbfs/6df0e33173dff9a35a0f5a542d6d1fdb";
+
+      function idbRequest(q) {
+        return new Promise(function (resolve, reject) {
+          q.onsuccess = function () { resolve(q.result); };
+          q.onerror = function () { reject(q.error); };
+        });
+      }
+
+      async function migrateSave(oldKey, newKey) {
+        // Without databases() we can't tell if the old save exists; open() would create an
+        // empty "/idbfs" that breaks Unity's first mount, so skip (the game still loads).
+        if (!indexedDB.databases) return "no databases()";
+        if (!(await indexedDB.databases()).some(function (d) { return d.name === "/idbfs"; })) return "no db";
+        var db = await idbRequest(indexedDB.open("/idbfs"));
+        try {
+          if (!db.objectStoreNames.contains("FILE_DATA")) return "no store";
+          var st = db.transaction("FILE_DATA", "readwrite").objectStore("FILE_DATA");
+          var dir = await idbRequest(st.get(oldKey));
+          var prefs = await idbRequest(st.get(oldKey + "/PlayerPrefs"));
+          if (!prefs || await idbRequest(st.get(newKey + "/PlayerPrefs"))) return "nothing to do";
+          st.put(dir, newKey);
+          st.put(prefs, newKey + "/PlayerPrefs");
+          await new Promise(function (resolve, reject) {
+            st.transaction.oncomplete = resolve;
+            st.transaction.onerror = function () { reject(st.transaction.error); };
+          });
+          return "copied";
+        } finally {
+          db.close();
+        }
+      }
+
+      // Any failure (private mode, blocked storage, slow IndexedDB) is logged and the game
+      // loads anyway: losing the copy is better than a page that never starts.
+      function withTimeout(p, ms) {
+        return Promise.race([p, new Promise(function (resolve) { setTimeout(function () { resolve("timeout"); }, ms); })]);
+      }
+      withTimeout(migrateSave(OLD_SAVE_KEY, NEW_SAVE_KEY), 3000)
+        .then(function (r) { console.log("Save migration: " + r); })
+        .catch(function (e) { console.warn("Save migration failed, game loads anyway:", e); })
+        .then(function () { document.body.appendChild(script); });
     </script>
   </body>
 </html>

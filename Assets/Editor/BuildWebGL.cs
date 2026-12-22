@@ -5,11 +5,13 @@ using UnityEngine;
 
 // Invoked from command line: Unity.exe -batchmode -quit -executeMethod BuildWebGL.Build
 // Builds using whatever scenes are already checked in File > Build Settings.
+// Output folder name = file names (Ready Dash.loader.js...). Never reuse "Builds/One Way":
+// old One Way.* files would get mixed into the Ready Dash upload.
 public static class BuildWebGL
 {
     public static void Build()
     {
-        string outputPath = "E:/Users/Alejandro/Opal/Builds/One Way";
+        string outputPath = "E:/Users/Alejandro/Opal/Builds/Ready Dash";
         string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
 
         BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

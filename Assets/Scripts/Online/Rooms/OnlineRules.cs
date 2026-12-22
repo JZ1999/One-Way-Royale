@@ -14,7 +14,7 @@ public static class OnlineRules
     /// Raise it whenever a change breaks play between an old and a new build
     /// (RPCs, room properties, player count); NOT on every store release, or updates would split the players.
     /// </summary>
-    public const string NetworkVersion = "owr-2";
+    public const string NetworkVersion = "rdy-1"; // Ready Dash rename: old /one-way-build/ players redirect here, so split on purpose
 
     /// <summary>Room property with the host's name. Published to the lobby so the list can show it.</summary>
     public const string HostNameKey = "h";
