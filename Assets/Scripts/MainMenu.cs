@@ -1,7 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using UnityEngine.Advertisements;
 using System.IO;
 
 public class MainMenu : MonoBehaviour
@@ -63,6 +62,13 @@ public class MainMenu : MonoBehaviour
 
 		MainScreen();
 
+		// The scene's "Get Coins" button has no click event wired; the ad reward lives in GetCoins().
+		switchGetCoinsButton.GetComponent<Button>().onClick.AddListener(GetCoins);
+#if UNITY_ANDROID
+		if (LevelPlayNetwork.Configured) PrivacyConsentDialog.AddMenuButton(transform);
+#endif
+		// Back in the menu after a run (online: the room is already left): interstitial if one is due.
+		AdsService.BetweenRuns(null);
 	}
 
     void Update()
@@ -184,7 +190,8 @@ public class MainMenu : MonoBehaviour
 
 				if (coinsCollected < characterPrice)
 				{
-					switchGetCoinsButton.SetActive(true);
+					// Only when an ad can really be shown (never on GitHub Pages / PC): a dead button is worse than none.
+					switchGetCoinsButton.SetActive(CoinAdAvailable);
 					switchUnlockButton.SetActive(false);
 				} else
 				{
@@ -227,9 +234,21 @@ public class MainMenu : MonoBehaviour
 		MainScreen();
 	}
 
+	static bool CoinAdAvailable => AdsService.RewardedReady && AdRules.CanOfferCoinReward;
+
+	/// <summary>Rewarded ad: +AdRules.CoinsPerReward coins, saved right away (the menu is the only writer here).</summary>
 	public void GetCoins()
 	{
-		
+		if (!CoinAdAvailable) { UnlockedCheck(); return; }
+		AdsService.ShowRewarded(() =>
+		{
+			AdRules.CoinRewardGiven();
+			coinsCollected = PlayerPrefs.GetInt("CoinsCollected") + AdRules.CoinsPerReward;
+			PlayerPrefs.SetInt("CoinsCollected", coinsCollected);
+			PlayerPrefs.Save();
+			coinCounter.GetComponent<TMPro.TextMeshProUGUI>().text = coinsCollected.ToString();
+			UnlockedCheck();
+		}, UnlockedCheck);
 	}
 
 	

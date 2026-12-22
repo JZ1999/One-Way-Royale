@@ -174,6 +174,7 @@ public class GameSetupController : MonoBehaviour
 		CrashJudge.Verdict verdict = judge.Judge(session.Clock);
 		if (verdict == CrashJudge.Verdict.Pending) return;
 		Debug.Log("[Online] Result " + verdict);
+		AdsService.RunFinished(); // counted for the interstitial shown later in the menu, never here (still in the room)
 		switch (verdict)
 		{
 			case CrashJudge.Verdict.Win:

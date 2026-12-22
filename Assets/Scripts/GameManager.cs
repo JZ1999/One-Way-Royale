@@ -127,6 +127,7 @@ public class GameManager : MonoBehaviour
 			gameStarted = true;
 			canMove = true;
 			tapMessage.SetActive(false);
+			AdsService.GameplayStart();
 
 		}
 
@@ -179,6 +180,7 @@ public class GameManager : MonoBehaviour
 	{
 		gameStarted = true;
 		canMove = true;
+		AdsService.GameplayStart();
 	}
 
 
@@ -204,8 +206,18 @@ public class GameManager : MonoBehaviour
 		distanceCovered = 0;
 	}
 
+	/// <summary>Coins from a rewarded ad on the death screen: saved now and shown on the death screen.</summary>
+	static public void AddRewardCoins(int coins)
+	{
+		coinsCollect += coins;
+		PlayerPrefs.SetInt("CoinsCollected", coinsCollect);
+		PlayerPrefs.Save();
+		if (_deathScreenCoins != null) _deathScreenCoins.text = coinsCollect + " coins!";
+	}
+
 	static public void HazardHit()
 	{
+		AdsService.RunFinished();
 		_canMove = false;
 		canMove = false;
 		dead = true;
