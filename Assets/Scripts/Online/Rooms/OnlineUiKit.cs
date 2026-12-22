@@ -67,7 +67,8 @@ public class OnlineUiKit
     public Text Label(string name, Transform parent, string text, int size, Color color, TextAnchor align)
     {
         var label = Rect(name, parent).gameObject.AddComponent<Text>();
-        label.font = font; label.fontStyle = FontStyle.Bold; label.text = text; label.color = color; label.alignment = align;
+        label.font = font; label.text = text;   // the font is already bold: FontStyle.Bold would smear it
+        label.color = color; label.alignment = align;
         label.fontSize = size; label.resizeTextForBestFit = true; label.resizeTextMinSize = 18; label.resizeTextMaxSize = size;
         label.horizontalOverflow = HorizontalWrapMode.Wrap; label.verticalOverflow = VerticalWrapMode.Truncate;
         label.supportRichText = false; label.raycastTarget = false;

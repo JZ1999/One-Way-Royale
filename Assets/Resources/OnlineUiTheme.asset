@@ -11,8 +11,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5fa1e9281bef0c6d1d4f7a5a9d5f50e2, type: 3}
   m_Name: OnlineUiTheme
-  m_EditorClassIdentifier:
-  font: {fileID: 12800000, guid: e3265ab4bf004d28a9537516768c1c75, type: 3}
+  m_EditorClassIdentifier: 
+  font: {fileID: 12800000, guid: 5d689cb49dfe3e244aae67c0d33a0903, type: 3}
   buttonLime: {fileID: 2800000, guid: 730599a92bbc6604ab458c642f9c0cef, type: 3}
   buttonCyan: {fileID: 2800000, guid: ec941122fc416ba42a9c6acf8224e5a1, type: 3}
   buttonYellow: {fileID: 2800000, guid: ddffcc7de7f45f44dbe69ce68f1e5c7f, type: 3}

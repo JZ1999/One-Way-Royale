@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using System.Collections.Generic;
 using System.Linq;
-using System.IO;
 using TMPro;
 using System.Collections;
 
@@ -217,7 +216,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 
 				Transform otherPlayer = DecideLeftOrRight(player.actorNumber);
 
-				GameObject playerObject = Instantiate(Resources.Load(Path.Combine("PhotonPrefabs", player.charName)), otherPlayer.position, otherPlayer.transform.rotation) as GameObject;
+				GameObject playerObject = Instantiate(CharacterRoster.LoadPrefab(player.charName), otherPlayer.position, otherPlayer.transform.rotation);
 				
 				Transform nameTranform = Instantiate(playerName, playerObject.transform).transform;
 				nameTranform.position += Vector3.up * -.5f;
@@ -349,7 +348,7 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 			isMe = true,
 			actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
 		};
-		GameObject player = Instantiate(Resources.Load(Path.Combine("PhotonPrefabs", playerData.charName)), spawn.position, Quaternion.identity) as GameObject;
+		GameObject player = Instantiate(CharacterRoster.LoadPrefab(playerData.charName), spawn.position, Quaternion.identity);
 		mainPlayer = player;
 		Transform nameTranform = Instantiate(playerName, player.transform).transform;
 		nameTranform.GetComponent<TextMeshPro>().text = playerData.name;

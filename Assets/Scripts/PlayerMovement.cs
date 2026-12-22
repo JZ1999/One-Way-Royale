@@ -43,6 +43,12 @@ public class PlayerMovement : MonoBehaviour
 	public float timeForUsePowerUp;
 
 	public GameSetupController gameSetup;
+
+	public bool IsGrounded => onGround;
+
+	/// <summary>Crashed. GameManager.dead only speaks of this device's player; a rival that loses gets a Rigidbody to tumble.</summary>
+	public bool HasFallen => playerData.isMe ? GameManager.dead : modelHolder.GetComponentInChildren<Rigidbody>() != null;
+
 	#region Unity Methods    
 
 	void Start()

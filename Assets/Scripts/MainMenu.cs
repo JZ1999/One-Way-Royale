@@ -48,15 +48,9 @@ public class MainMenu : MonoBehaviour
 		
 		camTarPosition = mainCamera.position;
 
-		if (!PlayerPrefs.HasKey(theChars[currentChar].name))
-		{
-
-			PlayerPrefs.SetInt(theChars[currentChar].name, 1);
-		}
-
 		if (!PlayerPrefs.HasKey("SelectedChar"))
 		{
-			PlayerPrefs.SetString("SelectedChar", "chr_costume1");
+			PlayerPrefs.SetString("SelectedChar", CharacterRoster.Classic);
 		}
 
 		if (PlayerPrefs.HasKey("CoinsCollected"))
@@ -94,6 +88,10 @@ public class MainMenu : MonoBehaviour
 
     private void Awake()
     {
+		// Before anything reads the save or the list: Start() and the other scenes rely on both.
+		CharacterRoster.MigrateSave();
+		theChars = CharacterRoster.Offered(theChars);
+
 		int counter = 0;
         foreach(GameObject t in theChars)
         {
@@ -122,7 +120,7 @@ public class MainMenu : MonoBehaviour
 			Destroy(child.gameObject);
 		}
 		Debug.Log(Path.Combine("PhotonPrefabs", charName));
-		Instantiate(Resources.Load(Path.Combine("PhotonPrefabs", charName)), charHolder.transform);
+		Instantiate(CharacterRoster.LoadPrefab(charName), charHolder.transform);
 		selectMode.SetActive(true);
 		switchingScreen.SetActive(false);
 
