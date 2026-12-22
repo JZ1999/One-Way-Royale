@@ -119,18 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!114 &4620541 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 4572628624309770864, guid: adc1b8377a88dcc4d8a3fc6a35b301ca,
-    type: 3}
-  m_PrefabInstance: {fileID: 1700896676}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 872773c71ae4e684097fa1d753e20021, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &22968452
 GameObject:
   m_ObjectHideFlags: 0
@@ -461,11 +449,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 913b97c8868a7ba469553de681b4a319, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  lobbyGrid: {fileID: 353994720}
-  lobbyButton: {fileID: 6805306968148259609, guid: 96b973da11606bf4084082d3e272623a,
-    type: 3}
-  masterObject: {fileID: 859597326}
-  availableRooms: {fileID: 611495940}
 --- !u!1 &76809295
 GameObject:
   m_ObjectHideFlags: 0
@@ -1174,6 +1157,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -1310,6 +1294,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -2683,7 +2668,6 @@ GameObject:
   - component: {fileID: 720541975}
   - component: {fileID: 720541974}
   - component: {fileID: 720541976}
-  - component: {fileID: 720541977}
   m_Layer: 0
   m_Name: NetworkManager
   m_TagString: Untagged
@@ -2733,35 +2717,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8e6f259f9b5d15c4db4bcbbb7620f1b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  customPhotonView: {fileID: 720541977}
   UICapacity: {fileID: 972658113}
-  players: 0
-  actuallyReady: 0
   QuickStartRoomController: {fileID: 447782153}
   quickStartLobbyController: {fileID: 1936829178}
---- !u!114 &720541977
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 720541973}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aa584fbee541324448dd18d8409c7a41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ObservedComponentsFoldoutOpen: 1
-  Group: 0
-  prefixField: -1
-  Synchronization: 3
-  OwnershipTransfer: 0
-  observableSearch: 2
-  ObservedComponents:
-  - {fileID: 720541976}
-  sceneViewId: 7
-  InstantiationId: 0
-  isRuntimeInstantiated: 0
 --- !u!1 &731895258
 GameObject:
   m_ObjectHideFlags: 0
@@ -2846,7 +2804,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 68137928}
-        m_TargetAssemblyTypeName:
+        m_TargetAssemblyTypeName: 
         m_MethodName: PlayGame
         m_Mode: 1
         m_Arguments:
@@ -3123,6 +3081,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -3397,6 +3356,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -3579,8 +3539,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 104e2d63a0591b6429836170e8de57e1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  players: 0
-  actuallyReady: 0
   UIRoom: {fileID: 1986329258}
   textObject: {fileID: 831987275}
 --- !u!1 &890060437
@@ -4636,6 +4594,7 @@ MonoBehaviour:
   m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -5015,14 +4974,14 @@ Light:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1195474930}
   m_Enabled: 1
-  serializedVersion: 11
+  serializedVersion: 12
   m_Type: 1
   m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
   m_Intensity: 1.3
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
-  m_CookieSize: 10
+  m_CookieSize2D: {x: 10, y: 10}
   m_Shadows:
     m_Type: 2
     m_Resolution: -1
@@ -5408,7 +5367,7 @@ LightingSettings:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Settings.lighting
-  serializedVersion: 9
+  serializedVersion: 10
   m_EnableBakedLightmaps: 1
   m_EnableRealtimeLightmaps: 1
   m_RealtimeEnvironmentLighting: 1
@@ -5423,6 +5382,12 @@ LightingSettings:
   m_BakeResolution: 40
   m_Padding: 2
   m_LightmapCompression: 3
+  m_LightmapPackingMode: 1
+  m_LightmapPackingMethod: 0
+  m_XAtlasPackingAttempts: 16384
+  m_XAtlasBruteForce: 0
+  m_XAtlasBlockAlign: 0
+  m_XAtlasRepackUnderutilizedLightmaps: 1
   m_AO: 0
   m_AOMaxDistance: 1
   m_CompAOExponent: 1
@@ -6878,6 +6843,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -7193,6 +7159,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -7280,7 +7247,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   quickStartButton: {fileID: 87164094}
   quickCancelButton: {fileID: 2015985714}
-  roomSize: 2
   masterObject: {fileID: 859597326}
   UIOnline: {fileID: 458097192}
 --- !u!1 &1972505851 stripped
@@ -7787,6 +7753,7 @@ MonoBehaviour:
   m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
@@ -8132,6 +8099,7 @@ MonoBehaviour:
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
+  m_characterHorizontalScale: 1
   m_wordSpacing: 0
   m_lineSpacing: 0
   m_lineSpacingMax: 0
