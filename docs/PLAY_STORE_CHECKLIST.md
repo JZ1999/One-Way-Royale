@@ -1,4 +1,4 @@
-# One Way Royale: checklist Google Play (revisado 2026-12-16)
+# Ready Dash (antes One Way Royale): checklist Google Play (revisado 2026-12-16; nombre y package 2026-12-22)
 
 Lo publica **Joseph (JZ1999) en su cuenta de Play**. Alejandro lo confirmó el 2026-12-16. Package, keystore y cuenta son de Joseph: no se cambian desde aquí.
 ✅ hecho · ❌ falta · ❓ hay que preguntarle a Joseph
@@ -16,7 +16,7 @@ Lo publica **Joseph (JZ1999) en su cuenta de Play**. Alejandro lo confirmó el 2
 - ❓ **IARC**: no hay evidencia. Es multijugador online, así que el cuestionario pregunta por interacción entre usuarios.
 
 ## Build y firma
-- ❓ **Package**: `com.Joseph.OneWayRoyale` (ProjectSettings). Es el definitivo si ya existe en la consola de Joseph.
+- ✅ **Package**: `com.Joseph.ReadyDash` (ProjectSettings, build profile y AndroidResolverDependencies; Joseph 2026-12-21: app nueva). Joseph debe dar de alta el package nuevo donde use el viejo (anuncios, etc.).
 - ❓ **Keystore**: `Keys/oneway.keystore`, alias `one way`, está en `.gitignore` y **no está en esta PC**. Solo está `Keys/upload_certificate.pem`. La key la tiene Joseph; hay que confirmar que tiene backup.
 - ❌ **AAB firmado**: hace falta el keystore de Joseph. ✅ Build de comprobación 2026-12-16: `Builds/owr_check.apk` (APK firmado con debug, target 36, con el adaptive icon) compila con Unity 6000.3.29f1. Para que pasara hubo que sacar `jcenter()` de `Assets/Plugins/Android/mainTemplate.gradle`, porque el Gradle de Unity 6.3 ya no lo soporta.
 - ✅ **Target SDK 36**: ProjectSettings pasó de 30 a 36 (2026-12-16). Falta subirlo también en el build profile `Google Playstore.asset`, que está en 35.

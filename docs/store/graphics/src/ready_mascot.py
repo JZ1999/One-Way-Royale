@@ -1,6 +1,6 @@
 """Voxel-style 3D rebuild of the Ready Games mascot (arcade-cabinet robot) for OWR art.
 
-Ready Games granted use of its mascot for One Way Royale (Alejandro, 2026-12-17).
+Ready Games granted use of its mascot for Ready Dash, formerly One Way Royale (Alejandro, 2026-12-17).
 Built from scratch as voxel-aligned boxes (1 voxel = 0.1 m) so it matches the game's blocky look.
 Usage: blender -b --factory-startup -P ready_mascot.py -- <out_dir>
 Renders: mascot_front34.png (hero 3/4), mascot_run.png (leaning forward, dash pose), and saves mascot.blend.

@@ -31,7 +31,8 @@
     <img src="images/logo.png" alt="Logo" width="80" height="80">
   </a>
 
-  <h3 align="center">Best-README-Template</h3>
+  <h3 align="center">Ready Dash</h3>
+  <p align="center">One-way endless runner with online 1v1 races (formerly One Way Royale). Play: https://alejandrozumbado.github.io/ready-dash/</p>
 
   <p align="center">
     An awesome README template to jumpstart your projects!
