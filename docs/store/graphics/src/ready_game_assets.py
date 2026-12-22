@@ -6,15 +6,16 @@ material (ReadyPalette.mat, Standard shader + emission map) = minimal draw calls
 Sizes are fitted in Unity by OwrReadyArt.cs to the bounds of the art they replace, so here
 assets stay in voxel build space (1 voxel = 0.1 m) with origin at bottom-center.
 
-Usage: blender -b --factory-startup -P ready_game_assets.py -- <unity_art_dir>
+Usage: blender -b --factory-startup -P ready_game_assets.py -- <unity_art_dir> [--characters]
 Writes <dir>/Models/*.fbx, <dir>/Textures/ready_palette.png and ready_palette_emission.png.
 """
 import bpy, sys, os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import ready_voxkit as K
-from ready_gamer_skins import SKINS, ready_gamer
+from ready_gamer_skins import SKINS, PIVOTS, ready_gamer
 
 OUT = sys.argv[sys.argv.index("--") + 1]
+ONLY_CHARACTERS = "--characters" in sys.argv   # leaves the props and the atlas as they are
 MODELS, TEX = os.path.join(OUT, "Models"), os.path.join(OUT, "Textures")
 os.makedirs(MODELS, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 
@@ -50,11 +51,29 @@ def write_atlas():
         print("[ok]", fname)
 
 # ---------------------------------------------------------------- mesh bake + export
-def bake_and_export(name):
-    """Join every built box into one mesh, map UVs to palette cells, export FBX for Unity."""
+def bake_and_export(name, pivots=None):
+    """Join the built boxes into one mesh (or one per moving part when pivots are given) and export one FBX."""
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
         raise RuntimeError(f"{name}: builder produced no meshes")
+    if pivots is None:
+        baked = [join_boxes(meshes, name)]
+    else:
+        # Grouped first: joining deletes objects, and reading a deleted one fails.
+        groups = {part: [o for o in meshes if o["part"] == part] for part in pivots}
+        baked = [join_boxes(groups[part], part, pivot) for part, pivot in pivots.items()]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in baked:
+        o.select_set(True)
+    # Unity convention: Y up, -Z forward mapping + baked transform = no root rotation on import.
+    bpy.ops.export_scene.fbx(filepath=os.path.join(MODELS, name + ".fbx"), use_selection=True,
+                             object_types={"MESH"}, apply_scale_options="FBX_SCALE_ALL",
+                             axis_forward="-Z", axis_up="Y", bake_space_transform=True,
+                             mesh_smooth_type="FACE", add_leaf_bones=False, use_mesh_modifiers=True)
+    print("[ok]", name, sum(len(o.data.polygons) for o in baked), "faces,", len(baked), "part(s)")
+
+def join_boxes(meshes, name, pivot=None):
+    """One mesh with UVs on the palette cells. Its origin moves to the pivot (voxels) so Unity can turn it there."""
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
         o.select_set(True)
@@ -67,7 +86,10 @@ def bake_and_export(name):
     bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.join()
     obj = bpy.context.active_object
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.transform_apply(location=pivot is not None, rotation=True, scale=True)
+    if pivot is not None:
+        bpy.context.scene.cursor.location = [p * K.V for p in pivot]
+        bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
     me = obj.data
     uv = me.uv_layers.new(name="UVMap") if not me.uv_layers else me.uv_layers[0]
     for poly in me.polygons:
@@ -78,18 +100,13 @@ def bake_and_export(name):
     atlas = bpy.data.materials.get("ReadyPalette") or bpy.data.materials.new("ReadyPalette")
     me.materials.clear(); me.materials.append(atlas)
     obj.name = me.name = name
-    # Unity convention: Y up, -Z forward mapping + baked transform = no root rotation on import.
-    bpy.ops.export_scene.fbx(filepath=os.path.join(MODELS, name + ".fbx"), use_selection=True,
-                             object_types={"MESH"}, apply_scale_options="FBX_SCALE_ALL",
-                             axis_forward="-Z", axis_up="Y", bake_space_transform=True,
-                             mesh_smooth_type="FACE", add_leaf_bones=False, use_mesh_modifiers=True)
-    print("[ok]", name, len(me.polygons), "faces")
+    return obj
 
-def build(name, fn):
+def build(name, fn, pivots=None):
     K.reset(); K.BEVEL_SEGMENTS[0] = 1
     K.group(name)
     fn()
-    bake_and_export(name)
+    bake_and_export(name, pivots)
 
 # ---------------------------------------------------------------- runners: prefab name -> Ready Gamer skin
 # The 21 selectable characters keep their prefab names (PlayerPrefs + Photon load them by name);
@@ -121,15 +138,16 @@ for leaf in LEAVES:
     PROPS["ready_tree_" + leaf] = (lambda l: lambda: K.tree((0, 0, 0), l))(leaf)
     PROPS["ready_palm_" + leaf] = (lambda l: lambda: K.palm((0, 0, 0), l))(leaf)
 
-write_atlas()
+if not ONLY_CHARACTERS:
+    write_atlas()
 failed = []
 for prefab, skin_name in VARIANTS.items():
     try:
         c, face, extras = SKINS[skin_name]
-        build("ready_" + prefab, lambda c=c, f=face, e=extras: ready_gamer(c, f, e))
+        build("ready_" + prefab, lambda c=c, f=face, e=extras: ready_gamer(c, f, e), PIVOTS)
     except Exception as e:  # keep going so one bad asset doesn't hide the others; reported below
         failed.append(prefab); print("FAILED", prefab, e)
-for name, fn in PROPS.items():
+for name, fn in ({} if ONLY_CHARACTERS else PROPS).items():
     try:
         build(name, fn)
     except Exception as e:

@@ -15,15 +15,11 @@ using UnityEngine.UI;
 /// </summary>
 public static class OwrReadyScenes
 {
-    static readonly string[] Scenes = { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/Offline Game.unity", "Assets/Scenes/MultiPlayerMode.unity" };
-    static readonly string[] UiPrefabs = { "Assets/Prefabs/UI/BackButtom.prefab", "Assets/Prefabs/UI/Leaderboard Row.prefab",
+    internal static readonly string[] Scenes = { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/Offline Game.unity", "Assets/Scenes/MultiPlayerMode.unity" };
+    internal static readonly string[] UiPrefabs = { "Assets/Prefabs/UI/BackButtom.prefab", "Assets/Prefabs/UI/Leaderboard Row.prefab",
                                            "Assets/Prefabs/UI/Name Player.prefab", "Assets/Prefabs/Mute Button.prefab",
                                            "Assets/Prefabs/Online/Lobby.prefab" };
     const string UiDir = OwrReadyArt.ArtDir + "/UI";
-    // UI font: Alejandro asked for a more legible font than the pixel one (2026-12-17).
-    // LiberationSans ships with TextMesh Pro (no download). To switch to Montserrat later, only change these two paths.
-    const string UiFontTtf = "Assets/TextMesh Pro/Fonts/LiberationSans.ttf";
-    const string UiFontTmp = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
     const string CaptureDir = "Library/ReadyCaptures";   // outside Assets: review images, not game content
 
     static readonly Color Void = new Color32(0x05, 0x00, 0x33, 0xFF);
@@ -37,6 +33,7 @@ public static class OwrReadyScenes
     public static void ThemeAll()
     {
         SetupSprites();
+        OwrReadyUi.SetupFonts();
         var mat = OwrReadyArt.SetupMaterial();
         AddTrackCurbs();
         SetDebuffIcons();
@@ -52,6 +49,7 @@ public static class OwrReadyScenes
             ThemeCameraAndLight();
             ThemeTreeLines(mat);
             foreach (var root in scene.GetRootGameObjects()) ThemeUi(root);
+            OwrReadyUi.LayoutScene(scene);
             EditorSceneManager.SaveScene(scene);
             Debug.Log("[ReadyScenes] themed " + path);
         }
@@ -186,45 +184,9 @@ public static class OwrReadyScenes
             b.colors = cb;
             EditorUtility.SetDirty(b);
         }
-        var font = AssetDatabase.LoadAssetAtPath<Font>(UiFontTtf) ?? throw new FileNotFoundException(UiFontTtf);
-        var tmpFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(UiFontTmp) ?? throw new FileNotFoundException(UiFontTmp);
-        foreach (var t in root.GetComponentsInChildren<Text>(true))
-        {
-            // Pixel font metrics were narrower: best fit (capped at the designed size) keeps labels inside their boxes.
-            if (!t.resizeTextForBestFit) { t.resizeTextMaxSize = t.fontSize; t.resizeTextMinSize = Mathf.Min(12, t.fontSize); t.resizeTextForBestFit = true; }
-            // Best fit only shrinks text when it wraps and truncates (Overflow modes ignore it).
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate;
-            if (FitLabelToButton(t.rectTransform))
-            {   // Some labels already had best fit with max 199: cap it so two lines fit the button height.
-                t.resizeTextForBestFit = true; t.resizeTextMinSize = 12;
-                t.resizeTextMaxSize = Mathf.Max(14, Mathf.RoundToInt(t.rectTransform.rect.height * (t.text.Length <= 3 ? 0.9f : 0.42f)));  // short glyphs ("II") fill the button
-            }
-            t.font = font; t.fontStyle = FontStyle.Bold;
-            t.color = TextColor(t.transform, t.color); EditorUtility.SetDirty(t);
-        }
-        foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
-        {
-            if (!t.enableAutoSizing) { t.fontSizeMax = t.fontSize; t.fontSizeMin = Mathf.Min(12, t.fontSize); t.enableAutoSizing = true; }
-            if (FitLabelToButton(t.rectTransform)) { t.enableAutoSizing = true; t.fontSizeMin = 12; t.fontSizeMax = Mathf.Max(14, t.rectTransform.rect.height * (t.text.Length <= 3 ? 0.9f : 0.42f)); }
-            t.font = tmpFont; t.fontStyle |= FontStyles.Bold;
-            t.color = TextColor(t.transform, t.color); EditorUtility.SetDirty(t);
-        }
-    }
-
-    /// <summary>Label boxes were bigger than their buttons (fine for the old pixel font); fit them inside with padding
-    /// so auto-size can shrink long labels like "Switch Characters". Skips labels nested deeper (custom layouts).</summary>
-    static bool FitLabelToButton(RectTransform rt)
-    {
-        var parent = rt.parent ? rt.parent.GetComponent<Button>() : null;
-        if (parent == null) return false;
-        // Small icon-like buttons (pause "II"): thin padding, or the glyph gets squeezed out.
-        var pr = ((RectTransform)parent.transform).rect;
-        bool small = pr.width < 200 || pr.height < 90;
-        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
-        rt.offsetMin = small ? new Vector2(4, 8) : new Vector2(18, 16);            // bottom pad covers the 8 px shadow
-        rt.offsetMax = small ? new Vector2(-4, -4) : new Vector2(-18, -10);
-        EditorUtility.SetDirty(rt);
-        return true;
+        foreach (var t in root.GetComponentsInChildren<Graphic>(true).Where(t => t is Text || t is TMP_Text))
+        { t.color = TextColor(t.transform, t.color); EditorUtility.SetDirty(t); }
+        OwrReadyUi.Polish(root);   // font, sizes and stretched boxes
     }
 
     static void Set(Image img, Sprite s, Color c) { img.sprite = s; img.type = Image.Type.Sliced; img.color = c; }

@@ -5,7 +5,7 @@ themed versions (e.g. with a swim ring). Each skin is a complete character mesh,
 item: costume parts are baked into the same mesh. Built with ready_voxkit.box (1 voxel = 0.1 m,
 front = -Y). Add a skin = add an entry to SKINS (colors + optional face + optional extras).
 """
-from ready_voxkit import box
+from ready_voxkit import box, PART
 
 BASE = {  # classic mascot colors (store.readygamescr.com art)
     "cab": "blue", "upper": "navy", "marquee": "pink", "strip": "pink_lt", "panel": "grey", "door": "yellow",
@@ -52,12 +52,22 @@ def face_happy(c):
     box(-2, -3.95, 14, 2, -3.7, 15, c["mouth"], False)
 
 # ------------------------------------------------------------------ the full-body mascot runner
+# Moving parts and where each one turns (voxels: hip, shoulder). RunnerAnimation.cs in Unity poses them,
+# so the mesh itself stands straight: a running pose baked in here would be added to the animation.
+PIVOTS = {"Body": (0, 0, 7), "LegLeft": (-2.6, 0, 4.6), "LegRight": (2.6, 0, 4.6),
+          "HandLeft": (-8.6, 0, 14.6), "HandRight": (8.6, 0, 14.6)}
+
+def limb(part, *boxes):
+    PART[0] = part
+    for b in boxes:
+        box(*b)
+    PART[0] = "Body"
+
 def ready_gamer(c, face=face_default, extras=()):
-    """~22 voxels tall: legs, lower cabinet with doors, control panel, screen face, marquee, white gloves.
-    Running pose: right leg and left glove forward."""
-    # legs + shoes
-    box(-4, -1.5, 1, -1.2, 1.5, 4.5, c["leg"]); box(-4.4, -2.2, 0, -0.8, 1.8, 1.4, c["shoe"])
-    box(1.2, -3.5, 1.6, 4, -0.5, 4.5, c["leg"]); box(0.8, -4.4, 0.6, 4.4, -0.2, 2, c["shoe"])
+    """~22 voxels tall: legs, lower cabinet with doors, control panel, screen face, marquee, white gloves."""
+    # legs + shoes (leg goes up into the cabinet: no gap when it swings)
+    for part, s in (("LegLeft", -1), ("LegRight", 1)):
+        limb(part, (s * 2.6 - 1.4, -1.5, 1, s * 2.6 + 1.4, 1.5, 5.4, c["leg"]), (s * 2.6 - 1.8, -2.6, 0, s * 2.6 + 1.8, 1.6, 1.4, c["shoe"]))
     # lower cabinet + doors
     box(-6, -4, 4, 6, 4, 11, c["cab"])
     for cx in (-3, 3):
@@ -75,9 +85,9 @@ def ready_gamer(c, face=face_default, extras=()):
     face(c)
     # marquee with light strip
     box(-6.5, -4, 19.5, 6.5, 4.5, 22, c["marquee"]); box(-5.5, -4.25, 20.1, 5.5, -3.95, 21.4, c["strip"], False)
-    # gloves with cuffs (left forward, right back)
-    box(-9.2, -7.4, 10.2, -6.2, -4, 13.6, c["glove"]); box(-8.8, -4, 10.6, -6.4, -2.4, 13.2, c["cuff"])
-    box(6.2, 1.2, 9.4, 9.2, 4.6, 12.8, c["glove"]); box(6.4, -0.4, 9.8, 8.8, 1.2, 12.4, c["cuff"])
+    # gloves with cuffs, hanging at the sides
+    for part, s in (("HandLeft", -1), ("HandRight", 1)):
+        limb(part, (s * 8.6 - 1.5, -1.8, 8.2, s * 8.6 + 1.5, 1.8, 11.6, c["glove"]), (s * 8.6 - 1.2, -1.4, 11.6, s * 8.6 + 1.2, 1.4, 13.2, c["cuff"]))
     for e in extras:
         e(c)
 
@@ -171,7 +181,7 @@ def football_cr(c):
     box(-1.6, -4.55, 8.4, -1, -4.3, 10.4, "white", False)
     for (x0, z0, x1, z1) in ((0, 8.4, 1.8, 8.8), (0, 10, 1.8, 10.4), (0, 8.4, 0.4, 10.4), (1.4, 8.4, 1.8, 10.4)):
         box(x0, -4.55, z0, x1, -4.3, z1, "white", False)
-    box(-5.4, -2.2, -0.2, -2.8, 0.8, 0.6, "white")              # ball by the back foot
+    limb("LegRight", (1.3, -5.4, 0, 3.9, -2.8, 2.6, "white"), (2, -5.55, 0.7, 3.2, -5.3, 1.9, "black", False))   # ball at the foot
 
 def dino(c):
     for i, z in enumerate((21, 18, 15, 12, 9, 6)):

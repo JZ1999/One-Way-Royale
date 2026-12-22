@@ -43,6 +43,7 @@ def mat(name):
     return m
 
 _parent = [None]
+PART = ["Body"]    # moving part the next boxes belong to (only characters use others: legs and hands)
 BEVEL_SEGMENTS = [2]  # exports drop to 1 to save triangles on mobile
 def box(x0, y0, z0, x1, y1, z1, color, bevel=True):
     """Axis-aligned box in voxel coords (x right, y back(+)/front(-), z up), parented to the current group."""
@@ -53,7 +54,7 @@ def box(x0, y0, z0, x1, y1, z1, color, bevel=True):
     o.data.materials.append(mat(color))
     if bevel:  # tiny bevel = toy look instead of hard programmer cubes
         bv = o.modifiers.new("bevel", "BEVEL"); bv.width = 0.012; bv.segments = BEVEL_SEGMENTS[0]
-    o.parent = _parent[0]
+    o.parent = _parent[0]; o["part"] = PART[0]
     return o
 
 def group(name, loc=(0, 0, 0), rot_z=0, scale=1.0):

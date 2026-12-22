@@ -71,7 +71,7 @@ public static class OwrReadyArt
         var failed = new List<string>();
         foreach (var job in Jobs())
         {
-            try { ApplyVisual(job, mat); }
+            try { if (IsCharacter(job)) ApplyCharacter(job, mat); else ApplyVisual(job, mat); }
             catch (System.Exception e) { failed.Add(job.prefab); Debug.LogError($"[ReadyArt] FAILED {job.prefab}: {e.Message}"); }
         }
         RecolorSharedMaterials();
@@ -85,8 +85,73 @@ public static class OwrReadyArt
         Debug.Log("[ReadyArt] OK all prefabs");
     }
 
+    static bool IsCharacter(Job job) => job.mesh.StartsWith("ready_chr_");
+
+    /// <summary>Only the 21 characters: used when the skins change and the rest of the art does not.</summary>
+    [MenuItem("OWR/Ready Art/Apply Characters")]
+    public static void ApplyCharacters()
+    {
+        SetupImports("ready_chr_*.fbx");
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+        if (mat == null) mat = SetupMaterial();
+        foreach (var job in Jobs().Where(IsCharacter)) ApplyCharacter(job, mat);   // any error stops the batch
+        AssetDatabase.SaveAssets();
+        Debug.Log("[ReadyArt] OK characters");
+    }
+
+    /// <summary>
+    /// Characters come as five parts (body, legs, hands) so RunnerAnimation can move them. The model has its feet
+    /// at its origin, under its center: that point goes on the floor of the old art.
+    /// </summary>
+    static void ApplyCharacter(Job job, Material mat)
+    {
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModelsDir}/{job.mesh}.fbx");
+        if (model == null) throw new FileNotFoundException(job.mesh);
+        var root = PrefabUtility.LoadPrefabContents(job.prefab);
+        try
+        {
+            // First the usual swap, with any part: it hides the old art and sets scale and rotation.
+            float s = SwapVisual(root, model.GetComponentInChildren<MeshFilter>().sharedMesh, mat, job.fit, job.yaw, job.scale);
+            var visual = root.GetComponentsInChildren<Transform>(true).First(t => t.name == VisualName);
+            Object.DestroyImmediate(visual.GetComponent<MeshRenderer>()); Object.DestroyImmediate(visual.GetComponent<MeshFilter>());
+            var floor = OldArtBounds(root);
+            visual.position = new Vector3(floor.center.x, floor.min.y, floor.center.z);
+
+            var anim = visual.gameObject.AddComponent<RunnerAnimation>();
+            anim.body = Part(model, "Body", visual, mat);
+            anim.legLeft = Part(model, "LegLeft", visual, mat); anim.legRight = Part(model, "LegRight", visual, mat);
+            anim.handLeft = Part(model, "HandLeft", visual, mat); anim.handRight = Part(model, "HandRight", visual, mat);
+            PrefabUtility.SaveAsPrefabAsset(root, job.prefab);
+            Debug.Log($"[ReadyArt] {job.prefab} <- {job.mesh} (5 parts, scale {s:0.###})");
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    /// <summary>Bounds of the hidden old renderers (they are empty while disabled).</summary>
+    static Bounds OldArtBounds(GameObject root)
+    {
+        var old = root.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.gameObject.activeInHierarchy).ToList();
+        foreach (var r in old) r.enabled = true;
+        var b = old[0].bounds;
+        foreach (var r in old) b.Encapsulate(r.bounds);
+        foreach (var r in old) r.enabled = false;
+        return b;
+    }
+
+    static Transform Part(GameObject model, string name, Transform visual, Material mat)
+    {
+        var source = model.GetComponentsInChildren<MeshFilter>().FirstOrDefault(f => f.name == name)
+                     ?? throw new System.Exception($"{model.name}: part {name} missing, run ready_game_assets.py");
+        var go = new GameObject(name);
+        go.AddComponent<MeshFilter>().sharedMesh = source.sharedMesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        go.transform.SetParent(visual, false);
+        go.transform.localPosition = model.transform.InverseTransformPoint(source.transform.position);
+        return go.transform;
+    }
+
     /// <summary>Point-filtered palette atlas (no mipmaps: cells are only 4 px) and plain mesh imports.</summary>
-    static void SetupImports()
+    static void SetupImports(string models = "*.fbx")
     {
         AssetDatabase.Refresh();
         foreach (var tex in new[] { "ready_palette.png", "ready_palette_emission.png" })
@@ -97,7 +162,7 @@ public static class OwrReadyArt
             ti.textureCompression = TextureImporterCompression.Uncompressed; ti.wrapMode = TextureWrapMode.Clamp;
             ti.SaveAndReimport();
         }
-        foreach (var fbx in Directory.GetFiles(ModelsDir, "*.fbx"))
+        foreach (var fbx in Directory.GetFiles(ModelsDir, models))
         {
             var mi = (ModelImporter)AssetImporter.GetAtPath(fbx.Replace('\\', '/'));
             mi.globalScale = 1f; mi.useFileScale = true;
