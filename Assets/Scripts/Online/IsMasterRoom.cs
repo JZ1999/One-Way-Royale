@@ -1,29 +1,19 @@
-﻿using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using Photon.Pun;
-using Photon.Realtime;
-using UnityEngine.UI;
 
-
+/// <summary>Player count of the old waiting panel, still in the menu scene but no longer shown (see RoomBrowserView).</summary>
 public class IsMasterRoom : MonoBehaviour
 {
-    // Start is called before the first frame update
-
-    public int players;
-    public int actuallyReady;
     public GameObject UIRoom;
     public TMPro.TextMeshProUGUI textObject;
-   
+
     void Start()
     {
         UIRoom.SetActive(true);
     }
 
-    // Update is called once per frame
     void Update()
     {
-        if (PhotonNetwork.CurrentRoom != null)
-            textObject.text = PhotonNetwork.CurrentRoom.PlayerCount + "/" + PhotonNetwork.CurrentRoom.MaxPlayers;
+        if (OnlineSession.InRoom)
+            textObject.text = OnlineSession.Get().PlayerNamesInRoom().Count + "/" + OnlineRules.MaxPlayers;
     }
 }

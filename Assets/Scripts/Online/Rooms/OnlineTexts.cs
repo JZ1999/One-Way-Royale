@@ -27,13 +27,14 @@ public static class OnlineTexts
     public const string Create = "CREATE";
 
     public const string CodeTitle = "FRIEND'S CODE";
-    public const string CodeHint = "5 LETTERS OR NUMBERS";
+    public const string CodeHint = "6 LETTERS OR NUMBERS";
 
     public const string WaitingTitle = "WAITING FOR A RIVAL";
     public const string WaitingPublic = "Your room is in the public list.";
     public const string WaitingPrivate = "Send this code to your friend.";
     public const string FullTitle = "RIVAL FOUND!";
-    public const string FullBody = "Get ready...";
+    public const string FullBody = "Connecting...";
+    public const string ReadyBody = "Get ready...";
     public const string CodeLabel = "ROOM CODE";
     public const string CopyCode = "COPY CODE";
     public const string CodeCopied = "Code copied";
@@ -46,10 +47,15 @@ public static class OnlineTexts
     public const string ErrorRoomGone = "That room no longer exists.";
     public const string ErrorNoAnswer = "The server did not answer. Try again.";
     public const string ErrorConnectionLost = "Connection lost.";
+    public const string ErrorHostSilent = "The other player did not answer. Pick another room.";
+    public const string ErrorAway = "You were away too long. The room was closed.";
+    public const string ErrorVersion = "That room uses another version of the game. Update both.";
     public const string ErrorOther = "Could not enter. Try again.";
 
     public const string WinTitle = "YOU WIN!";
     public const string LoseTitle = "YOU LOSE";
+    public const string TieTitle = "TIE!";
+    public const string TieBody = "You both crashed at the same time.";
     public const string RivalLeftTitle = "YOUR RIVAL LEFT";
     public const string RivalLeftWin = "You win!";
     public const string RivalNotReadyTitle = "YOUR RIVAL DID NOT LOAD";

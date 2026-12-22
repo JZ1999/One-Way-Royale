@@ -2,7 +2,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
-using Photon.Pun;
 using System;
 
 
@@ -123,7 +122,7 @@ public class GameManager : MonoBehaviour
 		_canMove = canMove;
 		_gameSpeed = GameManager.gameSpeed;
 
-		if (!PhotonNetwork.InRoom && !gameStarted && Input.GetMouseButtonDown(0))
+		if (!OnlineSession.InRoom && !gameStarted && Input.GetMouseButtonDown(0))
 		{
 			gameStarted = true;
 			canMove = true;
@@ -155,9 +154,9 @@ public class GameManager : MonoBehaviour
 
 		collectedCoin = false;
 
-		// playersOnline tells the online scene apart: the loser leaves the room at once, so InRoom alone
+		// playersOnline tells the online scene apart: the room can be gone before the menu loads, so InRoom alone
 		// brought up the solo death screen (with its Continue button) over the online result.
-		if (dead && !PhotonNetwork.InRoom && playersOnline.Length == 0)
+		if (dead && !OnlineSession.InRoom && playersOnline.Length == 0)
 		{
 			
 			if (deathScreenDelay <= 0)
@@ -234,23 +233,14 @@ public class GameManager : MonoBehaviour
 	}
 
 	static public void ApplyDebuff(string nameDebuff) {
-		if(nameDebuff != "none" && PhotonNetwork.InRoom)
+		if(nameDebuff != "none" && OnlineSession.InRoom)
 		{
-			int index = UnityEngine.Random.Range(0, playersOnline.Length);
-			GameObject focusPlayer = playersOnline[index];
-
-#if UNITY_EDITOR
-			if (PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount == 1)
-				FindObjectOfType<GameManager>().ReceivedDebuff(nameDebuff);
-#endif
-
-			FindObjectOfType<GameSetupController>().SendMessage(nameDebuff);
+			FindObjectOfType<GameSetupController>().SendPower(nameDebuff);
 		}
     }
 
 	public void ReceivedDebuff(string nameDebuff)
     {
-		Debug.Log(nameDebuff);
 		switch (nameDebuff)
 		{
 			case "mud":
@@ -273,17 +263,17 @@ public class GameManager : MonoBehaviour
 
 	public IEnumerator GoToMainMenu()
 	{
-		if (PhotonNetwork.InRoom)
-			PhotonNetwork.LeaveRoom();
 		// Realtime: must reach the menu even if the app was paused (timeScale 0).
 		yield return new WaitForSecondsRealtime(3);
+		// Not before: hanging up at once could lose the "I crashed" that the rival is waiting for.
+		OnlineSession.LeaveIfAny();
 		SceneManager.LoadScene(0);
 	}
 
 	private void OnApplicationPause(bool pause)
 	{
 		// Online the race goes on for the rival, and that scene has no way to resume: never freeze it.
-		if(pause && !PhotonNetwork.InRoom)
+		if(pause && !OnlineSession.InRoom)
 		{
 			Time.timeScale = 0;
 		}

@@ -50,6 +50,15 @@ public class ValidedDistanceOnline : MonoBehaviour
         }
     }
 
+    /// <summary>Both crashed at once (see CrashJudge): the same result on both devices.</summary>
+    public void Tie()
+    {
+        if (IsOver) return;
+        IsOver = true;
+        MatchNotice.Show(OnlineTexts.TieTitle, OnlineTexts.TieBody);
+        endGame();
+    }
+
 	/// <summary>Ends the match without a winner.</summary>
 	public void Cancel()
 	{

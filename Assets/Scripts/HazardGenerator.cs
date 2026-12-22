@@ -1,5 +1,4 @@
 ﻿using UnityEngine;
-using Photon.Pun;
 
 public class HazardGenerator : MonoBehaviour
 {
@@ -11,9 +10,7 @@ public class HazardGenerator : MonoBehaviour
 	private float timer_cp;
 	[SerializeField]
 	private GameObject gameSetup;
-	private PhotonView photonView;
-	[SerializeField]
-	private Transform rightLaneGenerator;
+	private GameSetupController match;   // null in the solo game
 	#endregion
 
 	#region Unity Methods    
@@ -21,7 +18,7 @@ public class HazardGenerator : MonoBehaviour
 	void Start()
     {
 		timer_cp = timer;
-		photonView = gameSetup ? gameSetup.GetComponent<PhotonView>() : null;
+		match = gameSetup ? gameSetup.GetComponent<GameSetupController>() : null;
 	}
 
     void Update()
@@ -35,15 +32,7 @@ public class HazardGenerator : MonoBehaviour
 				int random = Random.Range(0, hazards.Length);
 				InstantiateObject(hazards[random]);
 
-				if (photonView)
-				{
-					Hazard hazard = new Hazard()
-					{
-						id = random,
-						position = rightLaneGenerator.position
-					};
-					photonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, "spawn_hazard", JsonUtility.ToJson(hazard));
-				}
+				if (match) match.SendHazard(random);
 
 				timer = Random.Range(timer_cp * 0.75f, timer_cp * 1.25f);
 
@@ -55,8 +44,7 @@ public class HazardGenerator : MonoBehaviour
 	public void InstantiateObject(GameObject obj)
     {
 		Instantiate(obj, transform.position, obj.transform.rotation);
-		if(obj.CompareTag("Mud") && photonView)
-			photonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, "mud_debuff", "");
+		if(obj.CompareTag("Mud") && match) match.SendLag();
 	}
 
 	public void UpdateTimeRespawn(float fix, bool div)

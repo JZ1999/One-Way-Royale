@@ -1,76 +1,49 @@
-﻿using Photon.Pun;
 using UnityEngine;
-using UnityEngine.UI;
 
-public class MainMenuOnline : MonoBehaviourPun, IPunObservable
+/// <summary>Starts the match from the waiting room as soon as both players are connected.</summary>
+public class MainMenuOnline : MonoBehaviour
 {
-    public PhotonView customPhotonView;
     public GameObject UICapacity;
-    public int players;
-    public int actuallyReady;
     public QuickStartRoomController QuickStartRoomController;
     public QuickStartLobbyController quickStartLobbyController;
+
     private const float StartDelaySeconds = 1.2f;
-    private const float NotFull = -1f;
+    private const float NotReady = -1f;
     private bool isStartingGame = false;
-    private float fullSince = NotFull;   // unscaled time when the room filled up
-    public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
+    private float readySince = NotReady;   // unscaled time when both were connected
+    private OnlineSession session;
+
+    void OnDestroy()
     {
-        
+        if (session != null) session.MatchStarted -= QuickStartRoomController.LoadMatch;
     }
 
-    // Start is called before the first frame update
-    void Start()
-    {
-        
-    }
-
-    // Update is called once per frame
     void Update()
     {
-        if (isStartingGame) return;
-        if (PhotonNetwork.CurrentRoom == null || !quickStartLobbyController.IsRoomFull)
+        if (isStartingGame || quickStartLobbyController.State != RoomState.Waiting) return;
+        if (session == null)
         {
-            fullSince = NotFull;
+            session = OnlineSession.Get();
+            session.MatchStarted += QuickStartRoomController.LoadMatch;   // guest
+        }
+
+        if (!session.IsFull || !session.IsLinked)
+        {
+            readySince = NotReady;
             return;
         }
 
-        // Short wait with the room full: both players see "rival found", and if one drops
-        // right at that moment the other goes back to waiting instead of racing alone.
-        if (fullSince < 0) fullSince = Time.unscaledTime;
-        if (Time.unscaledTime - fullSince < StartDelaySeconds) return;
+        // Short wait: both players see "rival found", and if one drops right at that moment
+        // the other goes back to waiting instead of racing alone.
+        if (readySince < 0) readySince = Time.unscaledTime;
+        if (Time.unscaledTime - readySince < StartDelaySeconds) return;
 
-        // Only the Master Client should trigger the scene load: PhotonNetwork.LoadLevel()
-        // sets a synced room property, and PUN's AutomaticallySyncScene automatically loads
-        // the same scene on every other client once that property arrives. Letting every
-        // client call StartGame() independently made each client load the scene based on its
-        // own (possibly lagging) local view of PlayerCount, instead of a single authoritative
-        // trigger - this is what caused the two players to enter the match at visibly
-        // different times.
-        // The others keep checking: if the master leaves right now, they must be able to wait for a new rival.
-        if (PhotonNetwork.IsMasterClient)
+        // Only the host starts. Letting each device decide with its own, possibly late, view of the room
+        // made the two players enter the match at visibly different times.
+        if (session.IsHost)
         {
             isStartingGame = true;
             QuickStartRoomController.StartGame();
-        }
-    }
-
-
-    public void PlayerIsReady()
-    {
-        customPhotonView.RPC("MessageReceived", RpcTarget.All, PhotonNetwork.LocalPlayer, "player_ready", "");
-    }
-
-    [PunRPC]
-    void MessageReceived(Photon.Realtime.Player sender, string type, string json)
-    {
-        if (sender.IsLocal)
-            return;
-        switch (type)
-        {
-            case "player_ready":
-                
-                break;
         }
     }
 }

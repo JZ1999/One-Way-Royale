@@ -10,7 +10,7 @@ public enum RoomListState { Connecting, Loading, Offline, Ready }
 /// <summary>One row of the list, already cleaned and ready to draw.</summary>
 public struct RoomRow
 {
-    public string Code;
+    public string Id;
     public string HostName;
     public int Players;
     public int MaxPlayers;
@@ -18,7 +18,7 @@ public struct RoomRow
 
 /// <summary>
 /// Draws the online screens (room list, create, code, waiting room) and reports taps through events.
-/// It knows nothing about Photon: <see cref="RoomsUI"/> decides what to show.
+/// It knows nothing about the network: <see cref="RoomsUI"/> decides what to show.
 /// </summary>
 public class RoomBrowserView : MonoBehaviour
 {
@@ -67,6 +67,8 @@ public class RoomBrowserView : MonoBehaviour
     public bool IsDialogOpen => createDialog.activeSelf || codeDialog.activeSelf;
     public bool IsWaiting => waitingScreen.activeSelf;
     public bool IsBusy => busyOverlay.activeSelf;
+    /// <summary>The waiting room can be left right now.</summary>
+    public bool CanLeave => leaveButton.interactable;
 
     public void CloseDialogs()
     {
@@ -74,7 +76,7 @@ public class RoomBrowserView : MonoBehaviour
         codeDialog.SetActive(false);
     }
 
-    /// <summary>"Entering..." cover: blocks double taps while Photon answers.</summary>
+    /// <summary>"Entering..." cover: blocks double taps while the server answers.</summary>
     public void SetBusy(bool busy) => busyOverlay.SetActive(busy);
 
     /// <param name="canEnterRooms">False while the connection cannot take room requests: the buttons are disabled.</param>
@@ -103,7 +105,8 @@ public class RoomBrowserView : MonoBehaviour
     }
 
     /// <param name="players">Cleaned names of who is in the room, host first.</param>
-    public void ShowWaiting(string code, bool isPrivate, List<string> players, int maxPlayers)
+    /// <param name="linked">The rival is connected and the match is about to start.</param>
+    public void ShowWaiting(string code, bool isPrivate, List<string> players, int maxPlayers, bool linked)
     {
         CloseDialogs();
         listScreen.SetActive(false);
@@ -111,8 +114,9 @@ public class RoomBrowserView : MonoBehaviour
 
         bool full = players.Count >= maxPlayers;
         waitingTitle.text = full ? OnlineTexts.FullTitle : OnlineTexts.WaitingTitle;
-        waitingBody.text = full ? OnlineTexts.FullBody : isPrivate ? OnlineTexts.WaitingPrivate : OnlineTexts.WaitingPublic;
-        leaveButton.interactable = !full;   // the match is about to start: leaving now would strand the rival
+        waitingBody.text = full ? (linked ? OnlineTexts.ReadyBody : OnlineTexts.FullBody) : isPrivate ? OnlineTexts.WaitingPrivate : OnlineTexts.WaitingPublic;
+        // The match is about to start: leaving now would strand the rival. Before that, a rival who never connects must not trap us.
+        leaveButton.interactable = !linked;
         codeText.text = code;
         DrawPlaces(players, maxPlayers);
     }
@@ -316,7 +320,7 @@ public class RoomBrowserView : MonoBehaviour
 
     void AddRow(RoomRow room)
     {
-        Image row = kit.Box("Room " + room.Code, rowsParent, kit.Panel, kit.Panel != null ? Color.white : OnlineUiTheme.EmptySlot);
+        Image row = kit.Box("Room " + room.Id, rowsParent, kit.Panel, kit.Panel != null ? Color.white : OnlineUiTheme.EmptySlot);
         row.gameObject.AddComponent<LayoutElement>().preferredHeight = RowHeight;
 
         // Lime curb on the left edge, like the curbs of the race track.
@@ -326,8 +330,8 @@ public class RoomBrowserView : MonoBehaviour
         OnlineUiKit.Place(kit.Label("Host", row.transform, room.HostName, 50, Color.white, TextAnchor.MiddleLeft), Left, 58, 32, 600, 68);
         DrawPips(row.transform, room);
 
-        string code = room.Code;   // captured per row
-        Button join = kit.Button("Join", row.transform, kit.Lime, OnlineTexts.Join, 50, () => RoomTapped?.Invoke(code));
+        string id = room.Id;   // captured per row
+        Button join = kit.Button("Join", row.transform, kit.Lime, OnlineTexts.Join, 50, () => RoomTapped?.Invoke(id));
         OnlineUiKit.Place(join, Right, -28, 0, 250, 120);
     }
 
