@@ -1,0 +1,27 @@
+Blender 4.5.5 LTS (hash 836beaaf597a built 2025-11-18 01:33:26)
+Fra:1 Mem:160.39M (Peak 162.22M) | Time:00:01.01 | Rendering 1 / 64 samples
+Fra:1 Mem:160.39M (Peak 162.22M) | Time:00:02.45 | Rendering 25 / 64 samples
+Fra:1 Mem:160.39M (Peak 162.22M) | Time:00:03.87 | Rendering 50 / 64 samples
+Fra:1 Mem:160.39M (Peak 162.22M) | Time:00:04.65 | Rendering 64 / 64 samples
+Saved: 'E:\Users\Alejandro\Opal\One-Way-Royale\docs\store\graphics\ready\mockups\gameplay.png'
+Time: 00:04.83 (Saving: 00:00.11)
+
+Fra:1 Mem:67.89M (Peak 67.89M) | Time:00:00.12 | Rendering 1 / 64 samples
+Fra:1 Mem:67.89M (Peak 67.89M) | Time:00:01.13 | Rendering 25 / 64 samples
+Fra:1 Mem:67.89M (Peak 67.89M) | Time:00:02.17 | Rendering 50 / 64 samples
+Fra:1 Mem:67.89M (Peak 67.89M) | Time:00:02.76 | Rendering 64 / 64 samples
+Saved: 'E:\Users\Alejandro\Opal\One-Way-Royale\docs\store\graphics\ready\mockups\lineup.png'
+Time: 00:02.94 (Saving: 00:00.11)
+
+Fra:1 Mem:65.44M (Peak 65.44M) | Time:00:00.09 | Rendering 1 / 64 samples
+Fra:1 Mem:65.44M (Peak 65.44M) | Time:00:00.76 | Rendering 25 / 64 samples
+Fra:1 Mem:65.44M (Peak 65.44M) | Time:00:01.46 | Rendering 50 / 64 samples
+Fra:1 Mem:65.44M (Peak 65.44M) | Time:00:01.85 | Rendering 64 / 64 samples
+Saved: 'E:\Users\Alejandro\Opal\One-Way-Royale\docs\store\graphics\ready\mockups\props.png'
+Time: 00:02.01 (Saving: 00:00.10)
+
+[ok] gameplay.png
+[ok] lineup.png
+[ok] props.png
+
+Blender quit

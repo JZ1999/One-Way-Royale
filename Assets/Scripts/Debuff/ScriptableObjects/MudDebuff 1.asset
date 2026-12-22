@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: MudDebuff 1
   m_EditorClassIdentifier: Assembly-CSharp::DebuffData
   nameDebuff: mud
-  description: mud
+  description: 'LAG: frena al rival que pasa por la zona'
   costOfAplication: 1
   playersEffected: 1
-  logo: {fileID: 21300000, guid: e4a3cb95e67cd93478a10218ab18c1a5, type: 3}
+  logo: {fileID: -6554171643512197548, guid: 4c053ffca71bb4942a7c95f01a8137a3, type: 3}
