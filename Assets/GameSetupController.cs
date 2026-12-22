@@ -1,20 +1,20 @@
-﻿using Photon.Pun;
-using Photon.Realtime;
-using UnityEngine;
-using UnityEngine.SceneManagement;
+﻿using UnityEngine;
 using System.Collections.Generic;
-using System.Linq;
 using System.IO;
 using TMPro;
 using System.Collections;
 
-public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
+/// <summary>
+/// Runs the online match: creates both runners, the shared countdown, shows on this device what the rival does and
+/// decides how it ends. Each device judges only its own runner's crashes.
+/// </summary>
+public class GameSetupController : MonoBehaviour
 {
+	const int HostSeat = 1, GuestSeat = 2;
+
 	[SerializeField]
 	[Range(3, 15)]
     public int _readyTimer = 10;
-
-    public PhotonView customPhotonView;
 
 	public List<GameObject> players;
 
@@ -23,16 +23,11 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 
 	public GameObject playerName;
 
-	//public GameObject prefab;
-
 	public GameObject otherPlayerLeft;
 	public GameObject otherPlayerRight;
 	public GameObject playersObjectPool;
 
 	public HazardGenerator hazardGenerator;
-
-	// Who has the match scene loaded. Actor numbers and not a count: a count went wrong when somebody left.
-	private readonly HashSet<int> readyActors = new HashSet<int>();
 
 	// A rival that never finishes loading (frozen tab, app in the background) must not block the other one forever.
 	private const float LoadTimeoutSeconds = 30f;
@@ -47,56 +42,105 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 	[SerializeField]
 	private GameObject rightLaneGenerator;
 
-
-	[SerializeField]
-	private float readyTimer;
+	// Distance between where an obstacle appears in our lane and in the rival's, along the track.
+	private const float RivalLaneOffsetZ = -8.45f;
 
 	[SerializeField]
 	private GameObject uiReadyTimer;
 
-	private int initialTime = 0;
-
+	private OnlineSession session;
+	private int mySeat;
+	private double raceStartsAt = -1;   // on the clock both devices share; -1 = the host has not said it yet
 	private bool startedOnlineGame = false;
+	private readonly CrashJudge judge = new CrashJudge();
+
+    void Awake()
+	{
+		result = GetComponent<ValidedDistanceOnline>();
+		players = new List<GameObject>();
+		session = OnlineSession.Get();
+		mySeat = session.IsHost ? HostSeat : GuestSeat;
+		// Before their Start(): a rig without it believes it belongs to the solo player, and the rival's crashes would be ours.
+		foreach (GameObject lane in new[] { otherPlayerLeft, otherPlayerRight })
+			lane.GetComponentInParent<PlayerMovement>().gameSetup = this;
+		CreatePlayer();
+	}
 
     void Start()
     {
-		result = GetComponent<ValidedDistanceOnline>();
 		loadDeadline = Time.realtimeSinceStartup + LoadTimeoutSeconds;
-		readyTimer = _readyTimer;
-		PhotonNetwork.KeepAliveInBackground = QuickStartLobbyController.MatchBackgroundSeconds;
-		customPhotonView.RPC("Loaded", RpcTarget.All, PhotonNetwork.LocalPlayer, true);
+		session.RivalLeft += OnRivalLeft;
+		session.ConnectionLost += OnConnectionLost;
+		if (!OnlineSession.InRoom)
+		{
+			// The rival left, or the network dropped, while this scene was loading: nobody was here to be told.
+			CancelMatch(OnlineTexts.RivalLeftTitle);
+			return;
+		}
+		session.Send(new MatchPacket
+		{
+			Type = MatchMessage.Ready,
+			Name = LocalPlayerName.Get(),
+			Character = PlayerPrefs.GetString("SelectedChar"),
+		});
+		session.SetListener(OnMessage);   // after everything is ready: delivers at once what came while loading
 	}
 
-	/// <summary>Rival closed the game, lost the connection or went back: never leave the one who stays hanging.</summary>
-	public override void OnPlayerLeftRoom(Photon.Realtime.Player otherPlayer)
+	void OnDestroy()
 	{
-		readyActors.Remove(otherPlayer.ActorNumber);
-		RemoveRival(otherPlayer.ActorNumber);
-		// Normal end: whoever loses leaves right after saying so, and the result is already on screen.
+		if (session == null) return;
+		session.RivalLeft -= OnRivalLeft;
+		session.ConnectionLost -= OnConnectionLost;
+		session.SetListener(null);
+	}
+
+    void Update()
+    {
 		if (result.IsOver) return;
-
-		if (!startedOnlineGame)
+		if (startedOnlineGame)
 		{
-			if (RivalsAreMissing()) CancelMatch(OnlineTexts.RivalLeftTitle);
+#if OWR_LAG_PROBE
+			// Test builds only: the web harness crashes this runner on demand, to try crashes at once and apart.
+			if (PageLife.TestCrashRequested()) mainPlayer.GetComponentInParent<PlayerMovement>().Crash();
+#endif
+			ApplyVerdict();
+			return;
 		}
-		else if (players.Count == 1)
-		{
-			StartCoroutine(result.YouWin(mainPlayer, OnlineTexts.RivalLeftTitle, OnlineTexts.RivalLeftWin));
-		}
-	}
 
-	private void RemoveRival(int actorNumber)
+		if (raceStartsAt >= 0) CountDown();
+		else if (Time.realtimeSinceStartup > loadDeadline) CancelMatch(OnlineTexts.RivalNotReadyTitle);
+    }
+
+	private void CountDown()
 	{
-		int index = players.FindIndex(p => p != mainPlayer
-			&& p.GetComponentInParent<PlayerMovement>().playerData.actorNumber == actorNumber);
-		if (index < 0) return;
-		Destroy(players[index]);
-		players.RemoveAt(index);
+		double left = raceStartsAt - session.Clock;
+		if (left <= 0)
+		{
+			uiReadyTimer.SetActive(false);
+			gameManager.StartOnlineGame();
+			startedOnlineGame = true;
+			Debug.Log("[Online] Race started");
+			return;
+		}
+		uiReadyTimer.GetComponentsInChildren<TMP_Text>()[0].text = Mathf.CeilToInt((float)left) + "";
 	}
 
-	/// <summary>Alone in a room made for more. (Rooms of 1 are allowed: that is how the match is tested solo in the Editor.)</summary>
-	private static bool RivalsAreMissing() =>
-		PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount == 1 && PhotonNetwork.CurrentRoom.MaxPlayers > 1;
+	// ---------------------------------------------------------------- how it ends early
+	/// <summary>Rival closed the game or lost the connection: never leave the one who stays hanging.</summary>
+	private void OnRivalLeft()
+	{
+		// Normal end: both leave after the result, and it is already on screen.
+		if (result.IsOver) return;
+		if (startedOnlineGame) StartCoroutine(result.YouWin(mainPlayer, OnlineTexts.RivalLeftTitle, OnlineTexts.RivalLeftWin));
+		else CancelMatch(OnlineTexts.RivalLeftTitle);
+		RemoveRival();
+	}
+
+	/// <summary>Our own connection dropped: say it and go to the menu instead of freezing.</summary>
+	private void OnConnectionLost()
+	{
+		if (!result.IsOver) CancelMatch(OnlineTexts.ConnectionLostTitle);
+	}
 
 	/// <summary>The match cannot start or go on: says why and returns to the menu.</summary>
 	private void CancelMatch(string reason)
@@ -108,186 +152,116 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 		StartCoroutine(gameManager.GoToMainMenu());
 	}
 
-	// If Photon drops mid-match (eg. socket errors, connection loss), don't leave the
-	// match frozen with a dead connection - say it and go to the menu, which reconnects on
-	// its own via NetworkManager.Start().
-	public override void OnDisconnected(DisconnectCause cause)
+	// ---------------------------------------------------------------- what we tell the rival
+	public void SendJump() => session.Send(new MatchPacket { Type = MatchMessage.Jump });
+
+	/// <param name="index">Place in HazardGenerator.hazards.</param>
+	public void SendHazard(int index) => session.Send(new MatchPacket { Type = MatchMessage.Hazard, Number = index });
+
+	public void SendLag() => session.Send(new MatchPacket { Type = MatchMessage.Lag });
+
+	/// <summary>Our runner crashed: tell the rival when, on the shared clock. The result waits for the judge.</summary>
+	public void OnOwnCrash()
 	{
-		base.OnDisconnected(cause);
-		Debug.LogWarning("Photon disconnected during match (" + cause + "). Returning to main menu.");
-		// Already on the way to the menu: the match ended, or the player tapped "main menu".
-		if (result.IsOver || cause == DisconnectCause.DisconnectByClientLogic) return;
-		CancelMatch(OnlineTexts.ConnectionLostTitle);
+		if (result.IsOver || judge.ICrashed) return;
+		double at = session.Clock;
+		judge.MyCrash(at);
+		session.Send(new MatchPacket { Type = MatchMessage.Lost, Time = at });
 	}
 
-    void Update()
-    {
-		if (startedOnlineGame || result.IsOver || PhotonNetwork.CurrentRoom == null)
-			return;
-
-		if (PhotonNetwork.PlayerList.All(p => readyActors.Contains(p.ActorNumber)))
-        {
-			// The rival left while this scene was loading: there was nobody here to get OnPlayerLeftRoom.
-			if (RivalsAreMissing())
-			{
-				CancelMatch(OnlineTexts.RivalLeftTitle);
-				return;
-			}
-
-			if (initialTime == 0)
-				initialTime = PhotonNetwork.ServerTimestamp;
-			
-			if(readyTimer <= 0) {
-				uiReadyTimer.SetActive(false);
-				gameManager.StartOnlineGame();
-				startedOnlineGame = true;
-			}
-            else
-            {
-				readyTimer = _readyTimer - ((PhotonNetwork.ServerTimestamp - initialTime) / 1_000);
-				uiReadyTimer.GetComponentsInChildren<TMP_Text>()[0].text = readyTimer + "";
-			}
-        }
-		else if (Time.realtimeSinceStartup > loadDeadline)
+	/// <summary>Shows the result once the judge has one. Waiting is short: the rival's crash or confirmation is on its way.</summary>
+	private void ApplyVerdict()
+	{
+		CrashJudge.Verdict verdict = judge.Judge(session.Clock);
+		if (verdict == CrashJudge.Verdict.Pending) return;
+		Debug.Log("[Online] Result " + verdict);
+		switch (verdict)
 		{
-			CancelMatch(OnlineTexts.RivalNotReadyTitle);
+			case CrashJudge.Verdict.Win:
+				// The rival may be waiting to know if it was a tie; after this we send nothing that could change it.
+				session.Send(new MatchPacket { Type = MatchMessage.Survived });
+				StartCoroutine(result.YouWin(mainPlayer));
+				break;
+			case CrashJudge.Verdict.Lose:
+				result.YouLose();
+				break;
+			case CrashJudge.Verdict.Tie:
+				result.Tie();
+				break;
 		}
-    }
-
-    // Start is called before the first frame update
-    void Awake()
-	{
-		players = new List<GameObject>();
-		customPhotonView = gameObject.AddComponent<PhotonView>();
-		customPhotonView.ViewID = 1;
-		CreatePlayer();
-		Player player = new Player() {
-			name = LocalPlayerName.Get(),
-			charName = PlayerPrefs.GetString("SelectedChar"),
-			isMe = false,
-			actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
-		};
-		//Send message
-		SendMessage("spawn", JsonUtility.ToJson(player));
 	}
 
-	public void SendMessage(string message)
+	/// <param name="power">Name from the power bar: "mud", "coin" or "object".</param>
+	public void SendPower(string power)
 	{
-		customPhotonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, message);
+		if (System.Enum.TryParse(power, ignoreCase: true, out MatchPower known))
+			session.Send(new MatchPacket { Type = MatchMessage.Power, Number = (int)known });
+		else
+			Debug.LogError("Unknown power " + power);
 	}
 
-	public void SendMessage(string type, string json)
+	// ---------------------------------------------------------------- what the rival tells us
+	private void OnMessage(MatchPacket packet)
 	{
-		customPhotonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, type, json);
-	}
-
-	[PunRPC]
-	void Loaded(Photon.Realtime.Player sender, bool loaded)
-    {
-		readyActors.Add(sender.ActorNumber);
-	}
-
-	[PunRPC]
-	void SendChat(Photon.Realtime.Player sender, string debuff)
-	{
-		
-		if (sender.IsLocal)
-			return;
-		FindObjectOfType<GameManager>().ReceivedDebuff(debuff);
-	}
-
-	[PunRPC]
-	void SendChat(Photon.Realtime.Player sender, string type, string json)
-	{
-		if (sender.IsLocal)
-			return;
-		Player player;
-		switch (type)
+		switch (packet.Type)
 		{
-			case "spawn":
-				
-				player = JsonUtility.FromJson<Player>(json);
-				foreach (GameObject p in players)
-				{
-					if (p.GetComponentInParent<PlayerMovement>().playerData.actorNumber == player.actorNumber)
-					{
-						return;
-					}
-				}
-
-				Transform otherPlayer = DecideLeftOrRight(player.actorNumber);
-
-				GameObject playerObject = Instantiate(Resources.Load(Path.Combine("PhotonPrefabs", player.charName)), otherPlayer.position, otherPlayer.transform.rotation) as GameObject;
-				
-				Transform nameTranform = Instantiate(playerName, playerObject.transform).transform;
-				nameTranform.position += Vector3.up * -.5f;
-				nameTranform.GetComponent<TextMeshPro>().text = PlayerNames.ForDisplay(player.name); // sent by another device
-				players.Add(playerObject);
-				playerObject.transform.parent = otherPlayer;
-				Destroy(playerObject.GetComponent<Rigidbody>());
-
-				PlayerMovement playerMovement = playerObject.GetComponentInParent<PlayerMovement>();
-
-				playerMovement.playerData = player;
-
-				player = new Player()
-				{
-					name = player.name,
-					charName = player.charName,
-					actorNumber = sender.ActorNumber
-				};
-				Debug.Log(player.actorNumber);
-				//Send message
-				//customPhotonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, "spawn", JsonUtility.ToJson(player));
-				Destroy(playerObject.GetComponent<PlayerMovement>());
+			case MatchMessage.Ready:
+				CreateRival(packet.Name, packet.Character);
+				if (mySeat == HostSeat) SetStart(session.Clock + _readyTimer);
 				break;
-			case "jump":
-				player = JsonUtility.FromJson<Player>(json);
-				foreach(GameObject p in players) {
-					if(p.GetComponentInParent<PlayerMovement>().playerData.actorNumber == player.actorNumber)
-					{
-						p.GetComponentInParent<PlayerMovement>().setJumpOffline();
-					}
-				}
+			case MatchMessage.Countdown:
+				if (mySeat == GuestSeat && packet.Time <= session.Clock + _readyTimer + 1) raceStartsAt = packet.Time;
 				break;
-			case "spawn_hazard":
-				Hazard hazard = JsonUtility.FromJson<Hazard>(json);
-				hazard.position.z -= 8.45f; // send to neighbor;
-				Instantiate(hazardGenerator.hazards[hazard.id], hazard.position, Quaternion.identity);
+			case MatchMessage.Jump:
+				PlayerMovement rival = Rival();
+				if (rival != null) rival.setJumpOffline();
 				break;
-			case "mud_debuff":
-				Vector3 laneTranform = rightLaneGenerator.transform.position;
-				laneTranform.z -= 8.45f;
-				Debug.Log(Instantiate(prefabMud, laneTranform, prefabMud.transform.rotation));
+			case MatchMessage.Hazard:
+				if (packet.Number >= 0 && packet.Number < hazardGenerator.hazards.Length)
+					Instantiate(hazardGenerator.hazards[packet.Number], RivalLane(), Quaternion.identity);
 				break;
-			case "player_lost":
-				player = JsonUtility.FromJson<Player>(json);
-				// Iterate backwards with RemoveAt instead of foreach + Remove:
-				// mutating a List while a foreach enumerates it throws InvalidOperationException.
-				for (int i = players.Count - 1; i >= 0; i--)
-				{
-					GameObject p = players[i];
-					if (p.GetComponentInParent<PlayerMovement>().playerData.actorNumber == player.actorNumber)
-					{
-						Rigidbody rb = p.AddComponent<Rigidbody>();
-						rb.constraints = RigidbodyConstraints.None;
-
-						float rand_x = Random.Range(GameManager.gameSpeed / 2, -GameManager.gameSpeed / 2);
-						rb.linearVelocity = new Vector3(rand_x, 2.5f, -GameManager.gameSpeed / 2f);
-
-						p.GetComponentInParent<PlayerMovement>().theAM.sfxHit.Play();
-
-						StartCoroutine(RemovePlayerAfterSeconds(2, p));
-						players.RemoveAt(i);
-						if(players.Count == 1) {
-							StartCoroutine(this.GetComponent<ValidedDistanceOnline>().YouWin(mainPlayer));
-
-						}
-					}
-				}
+			case MatchMessage.Lag:
+				Instantiate(prefabMud, RivalLane(), prefabMud.transform.rotation);
 				break;
-		}	
-		
+			case MatchMessage.Power:
+				if (System.Enum.IsDefined(typeof(MatchPower), packet.Number))
+					gameManager.ReceivedDebuff(((MatchPower)packet.Number).ToString().ToLowerInvariant());
+				break;
+			case MatchMessage.Lost:
+				if (result.IsOver) break;
+				judge.RivalCrash(packet.Time);
+				ShowRivalFall();
+				break;
+			case MatchMessage.Survived:
+				judge.RivalSurvived();
+				break;
+		}
+	}
+
+	private void SetStart(double time)
+	{
+		if (raceStartsAt >= 0) return;
+		raceStartsAt = time;
+		session.Send(new MatchPacket { Type = MatchMessage.Countdown, Time = time });
+	}
+
+	private Vector3 RivalLane() => rightLaneGenerator.transform.position + Vector3.forward * RivalLaneOffsetZ;
+
+	/// <summary>The rival's runner falls on our screen. Who won is decided apart (ApplyVerdict).</summary>
+	private void ShowRivalFall()
+	{
+		int index = players.FindIndex(p => p != mainPlayer);
+		if (index < 0) return;
+		GameObject rival = players[index];
+
+		Rigidbody rb = rival.AddComponent<Rigidbody>();
+		rb.constraints = RigidbodyConstraints.None;
+		float rand_x = Random.Range(GameManager.gameSpeed / 2, -GameManager.gameSpeed / 2);
+		rb.linearVelocity = new Vector3(rand_x, 2.5f, -GameManager.gameSpeed / 2f);
+		rival.GetComponentInParent<PlayerMovement>().theAM.sfxHit.Play();
+
+		players.RemoveAt(index);
+		StartCoroutine(RemovePlayerAfterSeconds(2, rival));
 	}
 
 	public IEnumerator RemovePlayerAfterSeconds(int seconds, GameObject player)
@@ -297,78 +271,71 @@ public class GameSetupController : MonoBehaviourPunCallbacks, IPunObservable
 		Destroy(player);
 	}
 
-	private Transform DecideLeftOrRight(int playerActorNumber)
+	// ---------------------------------------------------------------- runners
+	/// <summary>The rival's lane, or null before they load or after they are gone.</summary>
+	private PlayerMovement Rival()
 	{
-		switch (PhotonNetwork.LocalPlayer.ActorNumber)
+		GameObject rival = players.Find(p => p != mainPlayer);
+		return rival != null ? rival.GetComponentInParent<PlayerMovement>() : null;
+	}
+
+	private void RemoveRival()
+	{
+		int index = players.FindIndex(p => p != mainPlayer);
+		if (index < 0) return;
+		Destroy(players[index]);
+		players.RemoveAt(index);
+	}
+
+	private void CreateRival(string rivalName, string character)
+	{
+		if (Rival() != null) return;
+		// The host sees the guest on the right and the guest sees the host on the left: same order on both screens.
+		Transform lane = (mySeat == HostSeat ? otherPlayerRight : otherPlayerLeft).transform;
+
+		GameObject rival = CreateRunner(character, lane, rivalName);
+		rival.GetComponentInChildren<TextMeshPro>().transform.position += Vector3.up * -.5f;
+		rival.GetComponentInParent<PlayerMovement>().playerData = new Player
 		{
-			case 1:
-				switch (playerActorNumber)
-				{
-					case 3:
-						return otherPlayerLeft.transform;
-					case 2:
-						return otherPlayerRight.transform;
-					default:
-						return otherPlayerRight.transform;
-				}
-			case 2:
-				switch (playerActorNumber)
-				{
-					case 3:
-						return otherPlayerRight.transform;
-					case 1:
-						return otherPlayerLeft.transform;
-					default:
-						break;
-				}
-				break;
-			default:
-				switch (playerActorNumber)
-				{
-					case 1:
-						return otherPlayerLeft.transform;
-					case 2:
-						return otherPlayerRight.transform;
-					default:
-						break;
-				}
-				break;
-		}
-		return otherPlayerLeft.transform;
+			name = rivalName,
+			charName = character,
+			isMe = false,
+			actorNumber = mySeat == HostSeat ? GuestSeat : HostSeat,
+		};
 	}
 
 	private void CreatePlayer()
 	{
-		Debug.Log("Creating Player");
-		int playersInRoom = PhotonNetwork.CurrentRoom.Players.Keys.Count;
-		
-		Player playerData = new Player()
+		string character = PlayerPrefs.GetString("SelectedChar");
+		mainPlayer = CreateRunner(character, spawn, LocalPlayerName.Get());
+
+		PlayerMovement lane = mainPlayer.GetComponentInParent<PlayerMovement>();
+		lane.playerData = new Player
 		{
 			name = LocalPlayerName.Get(),
-			charName = PlayerPrefs.GetString("SelectedChar"),
+			charName = character,
 			isMe = true,
-			actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
+			actorNumber = mySeat,
 		};
-		GameObject player = Instantiate(Resources.Load(Path.Combine("PhotonPrefabs", playerData.charName)), spawn.position, Quaternion.identity) as GameObject;
-		mainPlayer = player;
-		Transform nameTranform = Instantiate(playerName, player.transform).transform;
-		nameTranform.GetComponent<TextMeshPro>().text = playerData.name;
-
-		players.Add(player);
-		player.transform.parent = spawn;
-		Destroy(player.GetComponent<Rigidbody>());
-
-		PlayerMovement localPlayerMovement = player.GetComponentInParent<PlayerMovement>();
-		localPlayerMovement.playerData = playerData;
 		// The scene's PlayerMovement rigs don't all have `gameSetup` wired in the
 		// Inspector; assign it here so whichever rig ends up being the local player
 		// is always correctly linked, regardless of scene wiring.
-		localPlayerMovement.gameSetup = this;
-
+		lane.gameSetup = this;
+		Debug.Log("[Online] Match loaded, seat " + mySeat);
 	}
 
-	public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
+	private GameObject CreateRunner(string character, Transform lane, string shownName)
 	{
-		
+		GameObject prefab = Resources.Load<GameObject>(Path.Combine("PhotonPrefabs", character));
+		// The rival can have a character this version does not know.
+		if (prefab == null) prefab = Resources.Load<GameObject>("PhotonPrefabs/chr_costume1");
+
+		GameObject runner = Instantiate(prefab, lane.position, lane.rotation);
+		Transform label = Instantiate(playerName, runner.transform).transform;
+		label.GetComponent<TextMeshPro>().text = shownName;
+		runner.transform.parent = lane;
+		Destroy(runner.GetComponent<Rigidbody>());
+		players.Add(runner);
+		return runner;
 	}
 }

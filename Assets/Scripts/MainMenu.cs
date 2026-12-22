@@ -1,7 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using Photon.Pun;
 using UnityEngine.Advertisements;
 using System.IO;
 
@@ -258,7 +257,6 @@ public class MainMenu : MonoBehaviour
 	public void BackToUIOnline()
 	{
 		profileButton.SetActive(false);
-		//PhotonNetwork.JoinLobby(); 
 		onlineUI.SetActive(true);
 		availableRooms.SetActive(false);
 		masterUI.SetActive(false);

@@ -1,5 +1,4 @@
 ﻿using UnityEngine;
-using Photon.Pun;
 
 public class PlayerMovement : MonoBehaviour
 {
@@ -92,37 +91,34 @@ public class PlayerMovement : MonoBehaviour
 		anim.SetBool("jumping", !onGround);
 	}
 
+	/// <summary>Our runner hits an obstacle: the run ends here.</summary>
+	public void Crash()
+	{
+		// Online the result waits for the rival's answer: both may have crashed at once (a tie).
+		if (gameSetup != null) gameSetup.OnOwnCrash();
+		GameManager.HazardHit();
+#if !UNITY_EDITOR
+		if (gameSetup == null)
+		{
+			api.RegisterScore();
+		}
+#endif
+
+		rb.constraints = RigidbodyConstraints.None;
+
+		float rand_x = Random.Range(GameManager.gameSpeed / 2, -GameManager.gameSpeed / 2);
+		rb.linearVelocity = new Vector3(rand_x, 2.5f, -GameManager.gameSpeed / 2f);
+
+		theAM.sfxHit.Play();
+	}
+
 	private void OnTriggerEnter(Collider other)
 	{
 		if(invincibleTimer <= 0 && playerData.isMe)
 		{
 			if (other.CompareTag("Hazards"))
 			{
-				if(PhotonNetwork.InRoom)
-                {
-					Player player = new Player()
-					{
-						name = LocalPlayerName.Get(),
-						charName = PlayerPrefs.GetString("SelectedChar"),
-						actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
-					};
-					gameSetup.SendMessage("player_lost", JsonUtility.ToJson(player));
-					validedDistanceOnline?.YouLose();
-				}
-				GameManager.HazardHit();
-#if !UNITY_EDITOR
-				if (!PhotonNetwork.InRoom)
-				{
-					api.RegisterScore();
-				}
-#endif
-
-				rb.constraints = RigidbodyConstraints.None;
-
-				float rand_x = Random.Range(GameManager.gameSpeed / 2, -GameManager.gameSpeed / 2);
-				rb.linearVelocity = new Vector3(rand_x, 2.5f, -GameManager.gameSpeed / 2f);
-
-				theAM.sfxHit.Play();
+				Crash();
 			}
 			else if (other.CompareTag("Coins"))
 			{
@@ -189,18 +185,7 @@ public class PlayerMovement : MonoBehaviour
 		{
 			setJumpOffline();
 
-			if (gameSetup == null)
-				return;
-
-			Player player = new Player()
-			{
-				name = LocalPlayerName.Get(),
-				charName = PlayerPrefs.GetString("SelectedChar"),
-				actorNumber = PhotonNetwork.LocalPlayer.ActorNumber
-			};
-			PhotonView playerPhotonView = gameSetup.GetComponent<PhotonView>();
-			playerPhotonView.RPC("SendChat", RpcTarget.All, PhotonNetwork.LocalPlayer, "jump", JsonUtility.ToJson(player));
-
+			if (gameSetup != null) gameSetup.SendJump();
 		}
 	}
 	#endregion

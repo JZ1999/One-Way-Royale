@@ -1,73 +1,34 @@
-using System;
 using System.Linq;
-using Photon.Realtime;
-using Hashtable = ExitGames.Client.Photon.Hashtable;
 
 /// <summary>
-/// Network rules shared by everything that creates or joins rooms: compatibility version,
-/// room codes and room options. No UnityEngine here, so it can be tested outside Unity.
+/// Network rules shared by everything that creates or joins rooms: compatibility version and room codes.
+/// No UnityEngine here, so it can be tested outside Unity.
 /// </summary>
 public static class OnlineRules
 {
     /// <summary>
-    /// Photon only lets clients with the same AppVersion see each other.
-    /// Raise it whenever a change breaks play between an old and a new build
-    /// (RPCs, room properties, player count); NOT on every store release, or updates would split the players.
+    /// Only players with the same number see each other's rooms and can play together.
+    /// Raise it whenever a change breaks play between an old and a new build (messages of the match, room properties,
+    /// player count); NOT on every store release, or updates would split the players.
+    /// 3 = first one on Unity's servers (1 and 2 were on Photon).
     /// </summary>
-    public const string NetworkVersion = "owr-2";
+    public const ushort NetworkVersion = 3;
 
-    /// <summary>Room property with the host's name. Published to the lobby so the list can show it.</summary>
-    public const string HostNameKey = "h";
+    /// <summary>Property that every room carries; the list only asks for rooms with this same value.</summary>
+    public static readonly string RoomPool = "owr-" + NetworkVersion;
 
-    public const int CodeLength = 5;
+    /// <summary>The match is one against one: the track has the player's lane and one for the rival.</summary>
+    public const int MaxPlayers = 2;
 
-    // No 0/O, 1/I/L: codes are read aloud and typed by hand.
-    const string CodeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    /// <summary>Length of the codes that Unity's room service gives.</summary>
+    public const int CodeLength = 6;
 
-    static readonly Random random = new Random();
-
-    /// <summary>The code IS the Photon room name, so joining by code needs no search and no extra service.</summary>
-    public static string NewCode()
-    {
-        var code = new char[CodeLength];
-        for (int i = 0; i < code.Length; i++) code[i] = CodeAlphabet[random.Next(CodeAlphabet.Length)];
-        return new string(code);
-    }
-
-    const uint MeetingWindowMs = 10000;
-
-    /// <summary>
-    /// Room code that everybody who taps "Play now" in the same 10 seconds agrees on, from the server's clock.
-    /// Photon needs a moment to offer a new room to others: two players tapping at once found nothing and
-    /// each one waited alone in their own room.
-    /// </summary>
-    public static string MeetingCode(int serverTimestampMs)
-    {
-        uint n = unchecked((uint)serverTimestampMs / MeetingWindowMs * 2654435761u);   // scrambled, to look like any other code
-        var code = new char[CodeLength];
-        for (int i = 0; i < code.Length; i++) { code[i] = CodeAlphabet[(int)(n % CodeAlphabet.Length)]; n /= (uint)CodeAlphabet.Length; }
-        return new string(code);
-    }
-
-    /// <summary>Upper-cases and drops anything that cannot be part of a code (spaces, dashes, look-alikes).</summary>
+    /// <summary>Upper-cases and drops anything that cannot be part of a code (spaces, dashes).</summary>
     public static string CleanCode(string typed)
     {
         if (string.IsNullOrEmpty(typed)) return "";
-        return new string(typed.ToUpperInvariant().Where(c => CodeAlphabet.IndexOf(c) >= 0).Take(CodeLength).ToArray());
+        return new string(typed.ToUpperInvariant().Where(c => c >= 'A' && c <= 'Z' || c >= '0' && c <= '9').Take(CodeLength).ToArray());
     }
 
     public static bool IsCode(string text) => text != null && text.Length == CodeLength && CleanCode(text) == text;
-
-    /// <param name="isPrivate">Private rooms are invisible: never listed and never picked by "Play now".</param>
-    public static RoomOptions NewRoomOptions(string hostName, int maxPlayers, bool isPrivate)
-    {
-        return new RoomOptions
-        {
-            IsVisible = !isPrivate,
-            IsOpen = true,
-            MaxPlayers = (byte)maxPlayers,
-            CustomRoomProperties = new Hashtable { { HostNameKey, hostName } },
-            CustomRoomPropertiesForLobby = new[] { HostNameKey },
-        };
-    }
 }
